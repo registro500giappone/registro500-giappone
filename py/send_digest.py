@@ -53,7 +53,7 @@ from datetime import datetime, timedelta, timezone
 # 設定（py/.env 優先・無ければ環境変数）・Supabase REST・Brevo は py/common.py に寄せた（2026-09-30）。
 # 差出人などの定数は main.gs と同一の値を common.py が持つ。
 from mail_html import text_to_html as _mail_html
-from common import (cfg, require, supa_key, sb_select, sb_patch, sb_rpc, sb_upsert, brevo_send, supa_url, _request,
+from common import (cfg, require, supa_key, sb_select, sb_patch, sb_rpc, sb_upsert, brevo_send, supa_url, _request, jst_date,
                     SENDER_EMAIL, SENDER_NAME, REPLY_TO_EMAIL, ADMIN_EMAIL, SITE)
 
 CHUNK_SIZE = 90          # 1回の呼び出しで送る人数（main.gs の BCC 上限の値を引き継ぐ・messageVersions の上限は2000人）
@@ -303,7 +303,7 @@ def main():
         event_slugs = {}
     new_events = []
     for e in events_raw:
-        d = datetime.strptime(str(e["event_date"])[:10], "%Y-%m-%d")
+        d = jst_date(e["event_date"])   # 先頭10文字は UTC の日付＝前日になる
         slug = event_slugs.get(e["id"])
         new_events.append({"name": e["event_name"],
                            "date": f"{d.year}年{d.month}月{d.day}日（{'月火水木金土日'[d.weekday()]}）",

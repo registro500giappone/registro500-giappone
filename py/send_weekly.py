@@ -23,7 +23,7 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 
-from common import (cfg, require, supa_key, sb_select, sb_upsert, ADMIN_EMAIL, SITE)
+from common import (cfg, require, supa_key, sb_select, sb_upsert, jst_date, ADMIN_EMAIL, SITE)
 from send_digest import (log, sama, send_personal, send_broadcast, send_admin_alert, unsub_footer, CHUNK_SIZE,
                          TOOLS_DIGEST_ON, MAINT_DIGEST_ON, ARTICLES_DIGEST_ON, is_ig)
 
@@ -50,7 +50,7 @@ def car_map(ids, select="document_id,handle_name,model_display_c,is_sold"):
 
 
 def jp_date(s):
-    d = datetime.strptime(str(s)[:10], "%Y-%m-%d")
+    d = jst_date(s)
     return f"{d.month}月{d.day}日（{'月火水木金土日'[d.weekday()]}）"
 
 
@@ -89,10 +89,10 @@ def main():
         log(f"event-slugs.json が読めないので、イベントは一覧へ案内します: {ex}")
         slugs = {}
     ev_raw = sb_select("events", "id,event_name,event_date,owner_name,location,created_at",
-                       {"event_date": f"gte.{today}"}, "order=event_date.asc")
+                       {"event_date": f"gte.{today}T00:00:00+09:00"}, "order=event_date.asc")   # JST の今日0時から（素の日付だと UTC 0時＝JST 9時になり当日分が漏れる）
     soon = today + timedelta(days=EVENT_AHEAD_DAYS)
     events = [e for e in ev_raw
-              if e["created_at"] >= since or str(e["event_date"])[:10] <= soon.isoformat()]
+              if e["created_at"] >= since or jst_date(e["event_date"]) <= soon]
 
     # 4. 旅手帳＝この1週間（前の土曜〜今日）に一般公開になった回。⛔先行（early）は載せない
     with open(os.path.join(ROOT, "journey-schedule.json"), encoding="utf-8") as f:

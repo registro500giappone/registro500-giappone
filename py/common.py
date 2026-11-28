@@ -38,6 +38,19 @@ SITE = "https://www.registro500.com"
 _TIMEOUT = 40
 
 
+def jst_date(s):
+    """events.event_date などの timestamptz を日本時間の日付にする。
+    DB は UTC で返す（12/6 0:00 JST → "2026-12-05T15:00:00+00:00"）＝先頭10文字を切ると前日になる（2026-11-28 の週刊便りで全件1日ずれた）。"""
+    from datetime import datetime, timedelta, timezone
+    s = str(s)
+    if len(s) <= 10:
+        return datetime.strptime(s, "%Y-%m-%d").date()
+    d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return d.astimezone(timezone(timedelta(hours=9))).date()
+
+
 # ───────────────────────── 設定 ─────────────────────────
 def load_env(path=ENV_PATH):
     """py/.env を dict にする。無ければ空 dict（CI では環境変数から拾う）。"""
