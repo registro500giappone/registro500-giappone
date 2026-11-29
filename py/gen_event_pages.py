@@ -243,7 +243,7 @@ def fmt_date(start, end) -> str:
     return out
 
 
-def render(ev, slug, start, end) -> str:
+def render(ev, slug, start, end, noindex=False) -> str:
     e = lambda s: html.escape(str(s or ""), quote=True)
     url = f"{SITE_BASE}/event/{slug}/"
     name = ev.get("event_name") or "イベント"
@@ -311,7 +311,7 @@ def render(ev, slug, start, end) -> str:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-{'<meta name="robots" content="noindex, nofollow">' if NOINDEX else ''}
+{'<meta name="robots" content="noindex, nofollow">' if NOINDEX else ('<meta name="robots" content="noindex">' if noindex else '')}
 <link rel="canonical" href="{url}">
 <title>{e(name)} | Registro500</title>
 <meta name="description" content="{e(desc_meta)}">
@@ -871,6 +871,15 @@ def render_review(live, counts) -> str:
 """
 
 
+# 全国の催しから自動で格上げした行（events.feed_id あり）は、表明がこの人数になるまで検索に出さない
+FEED_INDEX_MIN = 3
+
+
+def is_hidden_from_search(ev, counts):
+    """feed_id の無い行は常に False（出力を変えない）。"""
+    return bool(ev.get("feed_id")) and counts.get(ev["id"], 0) < FEED_INDEX_MIN
+
+
 def render_sitemap(live):
     """個別ページ全件の sitemap を組み立てる。
 
@@ -901,10 +910,14 @@ def render_sitemap(live):
 
 def main():
     supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-    events = (supabase.table("events")
-              .select("id,event_name,event_date,event_date_end,location,fee,url,"
-                      "description,target_car_type,owner_name,created_at")
-              .order("event_date").execute().data or [])
+    cols = ("id,event_name,event_date,event_date_end,location,fee,url,"
+            "description,target_car_type,owner_name,created_at")
+    try:
+        events = supabase.table("events").select(cols + ",feed_id").order("event_date").execute().data or []
+    except Exception:
+        # feed_id 列がまだ無い（migration 適用前）ときは、従来どおりの列だけで読む
+        events = supabase.table("events").select(cols).order("event_date").execute().data or []
+    counts = fetch_participant_counts(supabase)
 
     slug_map = {}
     if os.path.exists(SLUG_MAP_PATH):
@@ -922,9 +935,11 @@ def main():
         out_dir = os.path.join(OUT_DIR, slug)
         os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(render(ev, slug, start, to_jst(ev.get("event_date_end"))))
+            f.write(render(ev, slug, start, to_jst(ev.get("event_date_end")),
+                           noindex=is_hidden_from_search(ev, counts)))
         written += 1
-        live.append((ev, slug, start))
+        if not is_hidden_from_search(ev, counts):
+            live.append((ev, slug, start))
 
     # 手で event-slugs.json のslugを直したときや、イベントがDBから消えたときに
     # 古いフォルダが残り続けると、消したはずのURLが生き続けてしまう。毎回掃除する。
@@ -941,7 +956,7 @@ def main():
         f.write("\n")
 
     with open(REVIEW_PATH, "w", encoding="utf-8", newline="\n") as f:
-        f.write(render_review(live, fetch_participant_counts(supabase)))
+        f.write(render_review(live, counts))
 
     with open(SITEMAP_PATH, "w", encoding="utf-8", newline="\n") as f:
         f.write(render_sitemap(live))
