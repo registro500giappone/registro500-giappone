@@ -712,10 +712,12 @@ def main():
     print(f"[find_events] クエリ {len(queries)}件（定点巡回{n_site}／一般検索{n_general}）を実行します…")
 
     raw_candidates = []
+    query_errors = 0
     for q in queries:
         try:
             cands, resolved_urls = search_events(q["query"])
         except Exception as e:
+            query_errors += 1
             # 1クエリの失敗（API障害・タイムアウト等）で全体を止めない。
             print(f"  [警告] クエリ失敗（スキップ）: {q['query']!r} -> {e}")
             continue
@@ -723,6 +725,12 @@ def main():
             c["_found_via"] = q["found_via"]
             c["_resolved_urls"] = resolved_urls
             raw_candidates.append(c)
+
+    # 黙った全滅を防ぐ（2026-11-13 に全クエリが 404 でも「成功」で終わった）。
+    # 1件も検索が通らなかったときは失敗として終了コードを返す＝Actions が赤くなる。
+    if queries and query_errors >= len(queries):
+        print(f"[find_events] ❌ 全{len(queries)}クエリが失敗しました。失敗として終了します。")
+        sys.exit(1)
 
     counters = {
         "raw": len(raw_candidates),
