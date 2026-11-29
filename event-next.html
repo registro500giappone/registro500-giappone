@@ -518,6 +518,7 @@
   let currentUser = null;
   let myCarId = null;
   let allEventsData = [];
+  let feedMerged = {};     // オーナー投稿の id → 重なりで統合された全国の行
   let feedRows = [];       // 全国の催し（feed_events）
   let feedItems = [];      // 一覧・カレンダー用に直したもの
   let currentRegion = 'all';
@@ -696,11 +697,15 @@
     try {
       let q = supabaseClient
         .from('feed_events')
-        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,status');
+        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,status,dup_of');
       if (!FEED_ONLY) q = q.neq('status', 'hidden');
       const { data, error } = await q;
       if (error) throw error;
       feedRows = (data || []).filter(r => ['upper', 'lower'].includes((r.site_levels || {})['500']));
+      // 重なりで統合された行（merged）は、オーナー投稿の出典としてだけ使う（?src=feed のときは全国の行として並べる）
+      feedMerged = {};
+      feedRows.forEach(r => { if (r.status === 'merged' && r.dup_of) (feedMerged[r.dup_of] = feedMerged[r.dup_of] || []).push(r); });
+      if (!FEED_ONLY) feedRows = feedRows.filter(r => r.status !== 'merged');
       feedItems = feedRows.filter(r => r.row_type === 'event' && ymdLocal(r.start_date)).map(r => ({
         EventID: 'feed:' + r.id, EventName: r.name,
         EventDate: r.start_date + 'T00:00:00',
@@ -878,6 +883,7 @@
 
     const div = document.createElement('div');
     div.className = 'event-card slim' + (isPast ? ' past' : '');
+    div.dataset.evId = ev.EventID;
     div.id = 'event-' + ev.EventID; // パーマリンク用ID
 
     const participants = (ev.Participants || []).filter(p => p.OwnerID && p.HandleName && p.OwnerID !== 'undefined');
@@ -900,7 +906,18 @@
         </div>
       </a>
     `;
+    appendMergedSrc(div, ev);
     return div;
+  }
+
+  // 同じ催しとして統合された全国の情報があれば、その出典を「出典を見る」として付ける
+  function appendMergedSrc(div, ev) {
+    const m = (feedMerged[ev.EventID] || []).map(r => safeUrl(r.source_url) || safeUrl(r.official_url)).find(Boolean);
+    if (!m) return;
+    const p = document.createElement('div');
+    p.className = 'feed-foot';
+    p.innerHTML = `<a class="feed-src" href="${esc(m)}" target="_blank" rel="noopener">出典を見る</a>`;
+    div.appendChild(p);
   }
 
   // 個別ページがまだ無いイベント用のフォールバック（従来のカード）。
@@ -935,6 +952,7 @@
       ${isPast ? '' : `<div class="participation-area"><button class="btn-join ${isJoined ? 'joined' : ''}" onclick="toggleJoin('${esc(ev.EventID)}')">${isJoined ? '✅ 参加予定です' : '✋ 参加予定'}</button><div class="participants-list">${namesHtml}</div></div>`}
       <div class="ev-footer">${ev.OwnerID === 'ADMIN' ? `<span class="owner-badge">👤 ${esc(ev.OwnerName)}</span>` : `<a href="/detail?doc=${encodeURIComponent(ev.OwnerID)}" class="owner-badge" target="_blank">👤 ${esc(ev.OwnerName)}</a>`}</div>
     `;
+    appendMergedSrc(div, ev);
     return div;
   }
   document.getElementById('postBtn').addEventListener('click', async () => {
