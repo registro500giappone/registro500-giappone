@@ -88,11 +88,16 @@ def main():
     except Exception as ex:
         log(f"event-slugs.json が読めないので、イベントは一覧へ案内します: {ex}")
         slugs = {}
-    ev_raw = sb_select("events", "id,event_name,event_date,owner_name,location,created_at",
-                       {"event_date": f"gte.{today}T00:00:00+09:00"}, "order=event_date.asc")   # JST の今日0時から（素の日付だと UTC 0時＝JST 9時になり当日分が漏れる）
+    try:   # feed_id 列（全国の催しから格上げした行の目印）が無い間は、無しで読む
+        ev_raw = sb_select("events", "id,event_name,event_date,owner_name,location,created_at,feed_id",
+                           {"event_date": f"gte.{today}T00:00:00+09:00"}, "order=event_date.asc")
+    except Exception:
+        ev_raw = sb_select("events", "id,event_name,event_date,owner_name,location,created_at",
+                           {"event_date": f"gte.{today}T00:00:00+09:00"}, "order=event_date.asc")   # JST の今日0時から（素の日付だと UTC 0時＝JST 9時になり当日分が漏れる）
     soon = today + timedelta(days=EVENT_AHEAD_DAYS)
     events = [e for e in ev_raw
-              if e["created_at"] >= since or jst_date(e["event_date"]) <= soon]
+              if not e.get("feed_id")
+              and (e["created_at"] >= since or jst_date(e["event_date"]) <= soon)]
 
     # 4. 旅手帳＝この1週間（前の土曜〜今日）に一般公開になった回。⛔先行（early）は載せない
     with open(os.path.join(ROOT, "journey-schedule.json"), encoding="utf-8") as f:

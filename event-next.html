@@ -190,6 +190,12 @@
     .participant-link:hover { text-decoration: underline; }
     .participant-link:not(:last-child):after { content: ","; color: #666; }
 
+    .part-block { margin-top: 10px; }
+    .part-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .part-actions .btn-join { width: auto; flex: 0 1 auto; padding: 6px 14px; font-size: 0.9rem; }
+    .part-names { font-size: 0.85rem; color: #666; line-height: 1.6; margin-top: 6px; }
+    .part-hint { font-size: 0.85rem; color: #666; margin-top: 6px; }
+    .part-hint a { color: var(--accent); }
     .ev-footer { margin-top: 15px; display: flex; justify-content: flex-end; font-size: 0.85rem; }
     .owner-badge {
       display: inline-flex; align-items: center; gap: 5px;
@@ -325,7 +331,7 @@
       .participation-area { background: #24382c; }
       .btn-join { background: #2b2721; }
       .btn-join.joined { background: #7fb894; color: #1a1714; }
-      .participants-list { color: #a89e8c; }
+      .participants-list, .part-names, .part-hint { color: #a89e8c; }
       .owner-badge { background: #403a30; color: #a89e8c; }
       .modal-content { background: #2b2721; color: #ece6d9; }
       .form-input, .form-textarea, .form-select { background: #221f1a; color: #ece6d9; border-color: #403a30; }
@@ -647,9 +653,8 @@
 
   async function fetchEvents() {
     try {
-      const { data, error } = await supabaseClient
-        .from('events')
-        .select(`
+      // feed_id・mode は段3の migration で足す列。まだ無い間は無しで読み直す（一覧は出る）
+      const evSelect = (extraEv, extraPart) => `
           EventID:id,
           EventName:event_name,
           EventDate:event_date,
@@ -660,15 +665,20 @@
           Description:description,
           OwnerID:owner_id,
           OwnerName:owner_name,
-          TargetCarType:target_car_type,
+          TargetCarType:target_car_type${extraEv},
           Participants:event_participants(
             OwnerID:car_id,
             HandleName:handle_name,
-            CreatedAt:created_at
+            CreatedAt:created_at${extraPart}
           )
-        `)
+        `;
+      let { data, error } = await supabaseClient.from('events')
+        .select(evSelect(',FeedID:feed_id', ',Mode:mode'))
         .order('event_date', { ascending: true });
-
+      if (error) {
+        ({ data, error } = await supabaseClient.from('events').select(evSelect('', ''))
+          .order('event_date', { ascending: true }));
+      }
       if (error) throw error;
 
       document.getElementById('loading').style.display = 'none';
@@ -697,7 +707,7 @@
     try {
       let q = supabaseClient
         .from('feed_events')
-        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,status,dup_of');
+        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,status,dup_of,can_enter,can_watch');
       if (!FEED_ONLY) q = q.neq('status', 'hidden');
       const { data, error } = await q;
       if (error) throw error;
@@ -761,8 +771,38 @@
       <div class="feed-foot">
         <span class="feed-tag">全国の情報</span>${lower ? '' : '<span class="feed-tag upper">500・126</span>'}
         ${src ? `<a class="feed-src" href="${esc(src)}" target="_blank" rel="noopener">出典を見る</a>` : ''}
-      </div>`;
+      </div>
+      ${cancelled ? '' : partBlockHtml({ kind: 'feed', id: r.id, canJoin: r.can_enter !== false, canWatch: r.can_watch !== false }, [], false)}`;
     return div;
+  }
+
+  // ---- 参加する／見に行く（全国の催し・通常のイベント共通） ----
+  function partMode(p) { return p.Mode === 'watch' ? 'watch' : 'join'; }
+  function nameLinks(list) {
+    return list.map(p => p.OwnerID === 'ADMIN'
+      ? `<span class="participant-link">${esc(p.HandleName)}</span>`
+      : `<a href="/detail?doc=${encodeURIComponent(p.OwnerID)}" target="_blank" class="participant-link">${esc(p.HandleName)}</a>`).join('');
+  }
+  // o = { kind: 'event'|'feed', id, canJoin, canWatch }。参加した人と見に行く人は分けて並べる
+  function partBlockHtml(o, participants, isPast) {
+    const sorted = participants.slice().sort((a, b) => String(a.CreatedAt || '').localeCompare(String(b.CreatedAt || '')));
+    const mine = myCarId ? sorted.find(p => p.OwnerID === myCarId) : null;
+    const myMode = mine ? partMode(mine) : '';
+    let actions = '';
+    if (!isPast) {
+      if (myCarId) {
+        const btn = (mode, label, doneLabel) => `<button type="button" class="btn-join part-btn ${myMode === mode ? 'joined' : ''}" data-kind="${o.kind}" data-id="${esc(o.id)}" data-mode="${mode}">${myMode === mode ? doneLabel : label}</button>`;
+        actions = (o.canJoin ? btn('join', '✋ 参加する', '✅ 参加予定です') : '') + (o.canWatch ? btn('watch', '👀 見に行く', '✅ 見に行く予定です') : '');
+        actions = actions ? `<div class="part-actions">${actions}</div>` : '';
+      } else if (currentUser) {
+        actions = '<div class="part-hint">愛車を登録すると参加表明できます。<a href="/edit">車両を登録する</a></div>';
+      }
+    }
+    const joins = sorted.filter(p => partMode(p) === 'join');
+    const watches = sorted.filter(p => partMode(p) === 'watch');
+    const names = (joins.length ? `<div class="part-names">✋ 参加　${nameLinks(joins)}</div>` : '')
+      + (watches.length ? `<div class="part-names">👀 見に行く　${nameLinks(watches)}</div>` : '');
+    return (actions || names) ? `<div class="part-block">${actions}${names}</div>` : '';
   }
 
   function renderPending() {
@@ -817,9 +857,11 @@
         const card = ev._feed ? createFeedCard(ev, false) : createEventCard(ev, false, d);
         if (!ev._feed) {
           const tag = document.createElement('div'); tag.className = 'kind-row';
-          tag.innerHTML = ev.OwnerID === 'ADMIN'
-            ? '<span class="feed-tag owner">管理人の投稿</span>'
-            : '<span class="feed-tag owner">オーナーの投稿</span>';
+          tag.innerHTML = ev.FeedID
+            ? '<span class="feed-tag">全国の情報</span>'
+            : (ev.OwnerID === 'ADMIN'
+              ? '<span class="feed-tag owner">管理人の投稿</span>'
+              : '<span class="feed-tag owner">オーナーの投稿</span>');
           card.insertBefore(tag, card.firstChild);
         }
         futureEl.appendChild(card);
@@ -866,7 +908,7 @@
   // slim=true（要約カード）ではシェアを出さない。個別ページのURLをそのまま配れるので
   // 一覧に置く必要が無く、置くと要約が読みにくくなる。編集・削除は一覧からしか行えないので残す。
   function adminRowHtml(ev, slim) {
-    const isOwner = currentUser && (ev.OwnerID === myCarId || myCarId === 'ADMIN');
+    const isOwner = currentUser && ((ev.OwnerID && ev.OwnerID === myCarId) || myCarId === 'ADMIN');
     const edit = `<button class="btn-edit" onclick="openEdit('${esc(ev.EventID)}')">✏️ 編集</button><button class="btn-delete" onclick="deleteEvent('${esc(ev.EventID)}')">🗑️ 削除</button>`;
     const share = `<button class="btn-share" onclick="shareEvent('${esc(ev.EventID)}')">🔗 シェア</button>`;
     if (slim) return isOwner ? `<div class="ev-admin-row">${edit}</div>` : '';
@@ -888,7 +930,8 @@
     div.dataset.evId = ev.EventID;
     div.id = 'event-' + ev.EventID; // パーマリンク用ID
 
-    const participants = (ev.Participants || []).filter(p => p.OwnerID && p.HandleName && p.OwnerID !== 'undefined');
+    const allPart = (ev.Participants || []).filter(p => p.OwnerID && p.HandleName && p.OwnerID !== 'undefined');
+    const participants = allPart.filter(p => partMode(p) === 'join');
     const isJoined = participants.some(p => p.OwnerID === myCarId);
     const { dateHead, timeStr } = buildDateDisplay(ev, dateObj);
 
@@ -907,6 +950,7 @@
           <span class="slim-more">詳しく見る →</span>
         </div>
       </a>
+      ${partBlockHtml({ kind: 'event', id: ev.EventID, canJoin: true, canWatch: true }, allPart, isPast)}
     `;
     appendMergedSrc(div, ev);
     return div;
@@ -930,14 +974,7 @@
 
     // 有効な参加者のみ抽出。並びは参加表明した順（指定しないと登録番号の文字順で
     // 返ってくる・2026-11-20 実測）。古いキャッシュには CreatedAt が無いので、その間は元の順のまま。
-    const participants = (ev.Participants || []).filter(p => p.OwnerID && p.HandleName && p.OwnerID !== 'undefined')
-      .sort((a, b) => String(a.CreatedAt || '').localeCompare(String(b.CreatedAt || '')));
-    const isJoined = participants.some(p => p.OwnerID === myCarId);
-    
-    let namesHtml = participants.length === 0 ? "参加表明オーナーはまだいません" : participants.map(p => {
-        if(p.OwnerID === 'ADMIN') return `<span>${esc(p.HandleName)}</span>`;
-        return `<a href="/detail?doc=${encodeURIComponent(p.OwnerID)}" target="_blank" class="participant-link">${esc(p.HandleName)}</a>`;
-    }).join('');
+    const participants = (ev.Participants || []).filter(p => p.OwnerID && p.HandleName && p.OwnerID !== 'undefined');
 
     const { dateDisplay } = buildDateDisplay(ev, dateObj);
     const adminHtml = adminRowHtml(ev);
@@ -951,8 +988,8 @@
       ${ev.Fee ? `<div class="ev-info-row"><span class="ev-label">費用</span><div class="ev-info-val">${esc(ev.Fee)}</div></div>` : ''}
       <div class="ev-desc">${linkify(ev.Description)}</div>
       ${safeUrl(ev.URL) ? `<div class="ev-url-row">🔗 参照URL: <a href="${esc(safeUrl(ev.URL))}" target="_blank" rel="noopener nofollow">${esc(ev.URL)}</a></div>` : ''}
-      ${isPast ? '' : `<div class="participation-area"><button class="btn-join ${isJoined ? 'joined' : ''}" onclick="toggleJoin('${esc(ev.EventID)}')">${isJoined ? '✅ 参加予定です' : '✋ 参加予定'}</button><div class="participants-list">${namesHtml}</div></div>`}
-      <div class="ev-footer">${ev.OwnerID === 'ADMIN' ? `<span class="owner-badge">👤 ${esc(ev.OwnerName)}</span>` : `<a href="/detail?doc=${encodeURIComponent(ev.OwnerID)}" class="owner-badge" target="_blank">👤 ${esc(ev.OwnerName)}</a>`}</div>
+      ${partBlockHtml({ kind: 'event', id: ev.EventID, canJoin: true, canWatch: true }, participants, isPast)}
+      ${ev.FeedID || !ev.OwnerID ? '' : `<div class="ev-footer">${ev.OwnerID === 'ADMIN' ? `<span class="owner-badge">👤 ${esc(ev.OwnerName)}</span>` : `<a href="/detail?doc=${encodeURIComponent(ev.OwnerID)}" class="owner-badge" target="_blank">👤 ${esc(ev.OwnerName)}</a>`}</div>`}
     `;
     appendMergedSrc(div, ev);
     return div;
@@ -1192,34 +1229,55 @@ window.submitEvent = async () => {
     }
   };
 
-  window.toggleJoin = async (eventId) => {
-    if (!currentUser) return alert("ログインしてください");
-    if (!confirm("参加ステータスを変更しますか？")) return;
-    try {
-      const { data: existing } = await supabaseClient
-        .from('event_participants')
-        .select('id')
-        .eq('event_id', eventId)
-        .eq('car_id', myCarId)
-        .maybeSingle();
-
-      if (existing) {
-        const { error: delError } = await supabaseClient.from('event_participants').delete().eq('id', existing.id);
-        if (delError) throw delError;
-        alert("参加を取り消しました");
-      } else {
-        const { data: myCar } = await supabaseClient.from('cars').select('handle_name').eq('document_id', myCarId).single();
-        const { error: insError } = await supabaseClient.from('event_participants').insert([
-          { event_id: eventId, car_id: myCarId, handle_name: myCar ? myCar.handle_name : 'オーナー' }
-        ]);
-        if (insError) throw insError;
-        alert("参加表明しました！");
-      }
-      fetchEvents();
-    } catch(e) {
-      alert(errMsg(e, "通信エラーが発生しました"));
+  // 通常のイベント：直接 insert / delete。同じ種別をもう一度押すと取り消し、ちがう種別なら入れ替える
+  // （event_participants に UPDATE のポリシーは無いので delete → insert）
+  async function setMyMode(eventId, mode) {
+    let r = await supabaseClient.from('event_participants').select('id,mode').eq('event_id', eventId).eq('car_id', myCarId).maybeSingle();
+    if (r.error) r = await supabaseClient.from('event_participants').select('id').eq('event_id', eventId).eq('car_id', myCarId).maybeSingle();   // mode 列がまだ無い間
+    const existing = r.data;
+    if (existing && (existing.mode || 'join') === mode) {
+      if (!confirm('参加表明を取り消しますか？')) return;
+      const { error } = await supabaseClient.from('event_participants').delete().eq('id', existing.id);
+      if (error) throw error;
+      alert('取り消しました');
+      return;
     }
-  };
+    if (existing) {
+      const { error } = await supabaseClient.from('event_participants').delete().eq('id', existing.id);
+      if (error) throw error;
+    }
+    const { data: myCar } = await supabaseClient.from('cars').select('handle_name').eq('document_id', myCarId).single();
+    const row = { event_id: eventId, car_id: myCarId, handle_name: myCar ? myCar.handle_name : 'オーナー' };
+    if (mode === 'watch') row.mode = 'watch';   // 「参加」は mode を送らない（既定値 join）
+    const { error } = await supabaseClient.from('event_participants').insert([row]);
+    if (error) throw error;
+    alert(mode === 'watch' ? '見に行く予定として表明しました！' : '参加表明しました！');
+  }
+
+  // 全国の催し：DB の関数が events への格上げと表明をまとめて行う
+  async function joinFeed(feedId, mode) {
+    if (!confirm(mode === 'watch' ? '見に行く予定として表明しますか？' : '参加表明しますか？')) return;
+    const { error } = await supabaseClient.rpc('join_feed_event', { p_feed_id: feedId, p_car_id: myCarId, p_mode: mode });
+    if (error) throw error;
+    alert(mode === 'watch' ? '見に行く予定として表明しました！' : '参加表明しました！');
+  }
+
+  document.addEventListener('click', async (e) => {
+    const b = e.target.closest && e.target.closest('.part-btn');
+    if (!b) return;
+    if (!currentUser) return alert('ログインしてください');
+    if (!myCarId) return;
+    b.disabled = true;
+    try {
+      if (b.dataset.kind === 'feed') await joinFeed(b.dataset.id, b.dataset.mode);
+      else await setMyMode(b.dataset.id, b.dataset.mode);
+      await Promise.all([fetchEvents(), fetchFeed()]);
+    } catch (err) {
+      alert(errMsg(err, '通信エラーが発生しました'));
+    } finally {
+      b.disabled = false;
+    }
+  });
 
   // 失敗の理由を握りつぶさない：コンソールに全文を残し、画面には次の行動が分かる文言とコードを出す
   // （2026-10-02 参加表明が「通信エラー」とだけ出て、原因がログを見るまで分からなかったため）
@@ -1227,6 +1285,7 @@ window.submitEvent = async () => {
     console.error(e);
     const code = e && e.code ? String(e.code) : '';
     if (code === '42501') return '権限が確認できず保存できませんでした。ログインし直してから、もう一度お試しください。解決しない場合は管理者へお知らせください（コード: 42501）';
+    if (code === 'P0001') return 'この催しはいま表明できません（終了したか、内容が変わった可能性があります）。ページを再読み込みしてください。';
     if (code === '23505') return 'すでに登録済みです。ページを再読み込みしてください。';
     if (e instanceof TypeError) return '通信できませんでした。電波の良い場所で、もう一度お試しください。';
     return fallback + (code ? `（コード: ${code}）` : '');
