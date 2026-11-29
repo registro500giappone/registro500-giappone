@@ -690,7 +690,7 @@
   // slim=true（要約カード）ではシェアを出さない。個別ページのURLをそのまま配れるので
   // 一覧に置く必要が無く、置くと要約が読みにくくなる。編集・削除は一覧からしか行えないので残す。
   function adminRowHtml(ev, slim) {
-    const isOwner = currentUser && (ev.OwnerID === myCarId || myCarId === 'ADMIN');
+    const isOwner = currentUser && ((ev.OwnerID && ev.OwnerID === myCarId) || myCarId === 'ADMIN');
     const edit = `<button class="btn-edit" onclick="openEdit('${esc(ev.EventID)}')">✏️ 編集</button><button class="btn-delete" onclick="deleteEvent('${esc(ev.EventID)}')">🗑️ 削除</button>`;
     const share = `<button class="btn-share" onclick="shareEvent('${esc(ev.EventID)}')">🔗 シェア</button>`;
     if (slim) return isOwner ? `<div class="ev-admin-row">${edit}</div>` : '';
@@ -763,7 +763,7 @@
       <div class="ev-desc">${linkify(ev.Description)}</div>
       ${safeUrl(ev.URL) ? `<div class="ev-url-row">🔗 参照URL: <a href="${esc(safeUrl(ev.URL))}" target="_blank" rel="noopener nofollow">${esc(ev.URL)}</a></div>` : ''}
       ${isPast ? '' : `<div class="participation-area"><button class="btn-join ${isJoined ? 'joined' : ''}" onclick="toggleJoin('${esc(ev.EventID)}')">${isJoined ? '✅ 参加予定です' : '✋ 参加予定'}</button><div class="participants-list">${namesHtml}</div></div>`}
-      <div class="ev-footer">${ev.OwnerID === 'ADMIN' ? `<span class="owner-badge">👤 ${esc(ev.OwnerName)}</span>` : `<a href="/detail?doc=${encodeURIComponent(ev.OwnerID)}" class="owner-badge" target="_blank">👤 ${esc(ev.OwnerName)}</a>`}</div>
+      <div class="ev-footer">${(ev.OwnerID === 'ADMIN' || !ev.OwnerID) ? (ev.OwnerName ? `<span class="owner-badge">👤 ${esc(ev.OwnerName)}</span>` : '') : `<a href="/detail?doc=${encodeURIComponent(ev.OwnerID)}" class="owner-badge" target="_blank">👤 ${esc(ev.OwnerName)}</a>`}</div>
     `;
     return div;
   }
