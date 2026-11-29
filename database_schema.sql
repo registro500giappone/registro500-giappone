@@ -1,5 +1,5 @@
 -- database_schema.sql ―― 本番 Supabase（public スキーマ）の写し
--- 生成: 2026-11-24 13:00 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
+-- 生成: 2026-11-29 16:17 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
 -- ⚠️ 手で編集しない。スキーマを変えたら migration を当ててから再生成する。
 -- ⚠️ そのまま流して復元する用途ではない（依存順・GRANT・storage/auth スキーマは含まない）。読むための資料。
 
@@ -536,6 +536,40 @@ alter table public.favorite_spots add constraint unique_owner_spot UNIQUE (owner
 alter table public.favorite_spots add constraint favorite_spots_spot_id_fkey FOREIGN KEY (spot_id) REFERENCES spots(spot_id) ON DELETE CASCADE;
 alter table public.favorite_spots enable row level security;
 
+create table public.feed_events (
+  id text not null,
+  row_type text not null default 'event'::text,
+  series_id text,
+  name text not null,
+  start_date date,
+  end_date date,
+  time_text text,
+  venue text,
+  prefecture text,
+  city text,
+  kind text,
+  site_levels jsonb not null default '{}'::jsonb,
+  can_enter boolean,
+  can_watch boolean,
+  entry_deadline date,
+  fee text,
+  summary text,
+  source_url text,
+  official_url text,
+  usual_months integer[],
+  prev_date date,
+  prev_venue text,
+  status text not null default 'active'::text,
+  checked_at date,
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now()
+);
+alter table public.feed_events add constraint feed_events_pkey PRIMARY KEY (id);
+alter table public.feed_events add constraint feed_events_check CHECK (((row_type = 'pending'::text) OR (start_date IS NOT NULL)));
+alter table public.feed_events add constraint feed_events_row_type_check CHECK ((row_type = ANY (ARRAY['event'::text, 'pending'::text])));
+alter table public.feed_events add constraint feed_events_status_check CHECK ((status = ANY (ARRAY['active'::text, 'cancelled'::text, 'hidden'::text])));
+alter table public.feed_events enable row level security;
+
 create table public.fuel_costs (
   record_id uuid not null,
   total_yen integer not null,
@@ -625,17 +659,28 @@ create table public.mail_subscriptions (
   unsubscribed_at timestamp with time zone,
   unsub_token uuid not null default gen_random_uuid(),
   created_at timestamp with time zone not null default now(),
-  updated_at timestamp with time zone not null default now()
+  updated_at timestamp with time zone not null default now(),
+  followup_at timestamp with time zone
 );
 alter table public.mail_subscriptions add constraint mail_subscriptions_pkey PRIMARY KEY (id);
 alter table public.mail_subscriptions add constraint mail_subscriptions_list_email_key UNIQUE (list, email);
 alter table public.mail_subscriptions add constraint mail_subscriptions_unsub_token_key UNIQUE (unsub_token);
-alter table public.mail_subscriptions add constraint mail_subscriptions_check CHECK (((list <> 'weekly'::text) OR ((user_id IS NOT NULL) AND (consented_at IS NOT NULL) AND (policy_version IS NOT NULL))));
+alter table public.mail_subscriptions add constraint mail_subscriptions_check CHECK (((list <> 'weekly'::text) OR (source = 'owner_switch'::text) OR ((user_id IS NOT NULL) AND (consented_at IS NOT NULL) AND (policy_version IS NOT NULL))));
 alter table public.mail_subscriptions add constraint mail_subscriptions_email_check CHECK (((email = lower(email)) AND (POSITION(('@'::text) IN (email)) > 1)));
 alter table public.mail_subscriptions add constraint mail_subscriptions_list_check CHECK ((list = ANY (ARRAY['weekly'::text, 'owner_digest'::text, 'owner_notice'::text, 'event_board'::text])));
-alter table public.mail_subscriptions add constraint mail_subscriptions_source_check CHECK ((source = ANY (ARRAY['signup'::text, 'former_owner'::text, 'owner'::text])));
+alter table public.mail_subscriptions add constraint mail_subscriptions_source_check CHECK ((source = ANY (ARRAY['signup'::text, 'former_owner'::text, 'owner'::text, 'owner_switch'::text])));
 alter table public.mail_subscriptions add constraint mail_subscriptions_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.mail_subscriptions enable row level security;
+
+create table public.mail_unsub_reasons (
+  id bigint generated always as identity not null,
+  list text not null,
+  reason text not null,
+  created_at timestamp with time zone not null default now()
+);
+alter table public.mail_unsub_reasons add constraint mail_unsub_reasons_pkey PRIMARY KEY (id);
+alter table public.mail_unsub_reasons add constraint mail_unsub_reasons_reason_check CHECK ((reason = ANY (ARRAY['too_many'::text, 'not_interested'::text, 'timing'::text, 'other'::text])));
+alter table public.mail_unsub_reasons enable row level security;
 
 create table public.mail_weekly_sends (
   sent_on date not null,
@@ -1122,6 +1167,7 @@ CREATE INDEX idx_events_target_car_type ON public.events USING btree (target_car
 CREATE INDEX idx_favorite_spots_favorite_id ON public.favorite_spots USING btree (favorite_id);
 CREATE INDEX idx_favorite_spots_owner ON public.favorite_spots USING btree (owner_document_id);
 CREATE INDEX idx_favorite_spots_spot ON public.favorite_spots USING btree (spot_id);
+CREATE INDEX feed_events_start_date_idx ON public.feed_events USING btree (start_date);
 CREATE INDEX idx_fuel_read_log_user ON public.fuel_read_log USING btree (user_id, created_at DESC);
 CREATE INDEX idx_fuel_records_car ON public.fuel_records USING btree (car_id, fill_date DESC, odometer_km DESC);
 CREATE INDEX inquiry_log_sender_idx ON public.inquiry_log USING btree (sender_uid, created_at DESC);
@@ -1831,6 +1877,40 @@ begin
 end $function$
 ;
 -- acl: =X/postgres postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.mail_unsub_followup(p_token uuid, p_reason text DEFAULT NULL::text, p_weekly boolean DEFAULT false)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  r public.mail_subscriptions;
+  v_uid uuid;
+  v_out text := 'ok';
+begin
+  select * into r from public.mail_subscriptions where unsub_token = p_token and unsubscribed_at is not null;
+  if not found then return null; end if;
+
+  if p_reason is not null then
+    if p_reason not in ('too_many', 'not_interested', 'timing', 'other') then return null; end if;
+    if r.followup_at is null and r.unsubscribed_at > now() - interval '7 days' then
+      insert into public.mail_unsub_reasons (list, reason) values (r.list, p_reason);
+      update public.mail_subscriptions set followup_at = now() where id = r.id;
+    end if;
+  end if;
+
+  if p_weekly and r.list = 'owner_digest' then
+    select id into v_uid from auth.users where lower(email) = r.email limit 1;
+    insert into public.mail_subscriptions (list, email, user_id, source, consented_at)
+    values ('weekly', r.email, v_uid, 'owner_switch', now())
+    on conflict (list, email) do update set unsubscribed_at = null, updated_at = now();
+    v_out := 'weekly';
+  end if;
+  return v_out;
+end $function$
+;
+-- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.mail_unsubscribe(p_token uuid)
  RETURNS text
@@ -2543,6 +2623,8 @@ create policy favorite_spots_select_policy on public.favorite_spots as permissiv
 create policy favorite_spots_update_policy on public.favorite_spots as permissive for UPDATE to public
   using ((( SELECT auth.uid() AS uid) = owner_user_id))
   with check ((( SELECT auth.uid() AS uid) = owner_user_id));
+create policy feed_events_read on public.feed_events as permissive for SELECT to anon, authenticated
+  using ((status <> 'hidden'::text));
 create policy fuel_costs_own on public.fuel_costs as permissive for ALL to authenticated
   using ((is_admin() OR (EXISTS ( SELECT 1
    FROM fuel_records r
