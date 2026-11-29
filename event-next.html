@@ -689,12 +689,16 @@
     return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null;
   }
 
+  // 確認用：?src=feed で全国の情報だけを並べる（投稿された催しを除き、重なりで隠した行も出す）
+  const FEED_ONLY = new URLSearchParams(window.location.search).get('src') === 'feed';
+
   async function fetchFeed() {
     try {
-      const { data, error } = await supabaseClient
+      let q = supabaseClient
         .from('feed_events')
-        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,status')
-        .neq('status', 'hidden');
+        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,status');
+      if (!FEED_ONLY) q = q.neq('status', 'hidden');
+      const { data, error } = await q;
       if (error) throw error;
       feedRows = (data || []).filter(r => ['upper', 'lower'].includes((r.site_levels || {})['500']));
       feedItems = feedRows.filter(r => r.row_type === 'event' && ymdLocal(r.start_date)).map(r => ({
@@ -720,6 +724,7 @@
   }
   function itemMatches(ev) {
     if (ev._feed) return regionMatch(ev._feed.prefecture || ev._feed.venue, currentRegion);
+    if (FEED_ONLY) return false;
     if (urlType === '126' && ev.TargetCarType === '500') return false;
     if (urlType !== '126' && ev.TargetCarType === '126') return false;
     if (currentRegion === 'all') return true;
