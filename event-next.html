@@ -121,6 +121,16 @@
     .btn-delete:hover { background: #ffebeb; color: var(--danger); border-color: var(--danger); }
     .btn-share:hover { background: #e7efe7; color: var(--accent); border-color: var(--accent); }
 
+    .view-switch { font-size: 0.85rem; margin: 0 0 10px; color: #666; }
+    .view-switch a { margin: 0 6px; color: var(--accent); }
+    .view-switch a.on { font-weight: bold; text-decoration: none; color: #444; }
+    .sub-title { font-size: 1.05rem; font-weight: bold; color: #444; margin: 28px 0 4px; padding-left: 5px; }
+    .event-card.feed.upper { border-left-color: #7fb08f; }
+    .feed-tag.upper { background: #e3efe6; color: #1f5c3d; }
+    .feed-tag.owner { background: #e7efe7; color: #1f5c3d; }
+    .kind-row { margin-bottom: 6px; }
+    .lower-toggle { display: block; width: 100%; margin: 18px 0 4px; padding: 10px; border: 1px solid #ccc; border-radius: 8px; background: var(--card-bg); color: #555; font-size: 0.95rem; cursor: pointer; }
+    details.past-box > summary { cursor: pointer; font-size: 1.2rem; font-weight: bold; margin: 40px 0 15px; padding-bottom: 5px; border-bottom: 2px solid #ddd; color: #444; }
     .feed-date { font-weight: bold; color: var(--accent); font-size: 1rem; }
     .event-card.feed { padding: 14px 18px; margin-bottom: 12px; border-left-color: #8a8f98; }
     .event-card.feed.lower { color: #555; }
@@ -351,6 +361,8 @@
     </div>
   </div>
 
+  <div class="view-switch" id="viewSwitch"></div>
+
   <div class="filter-area" id="regionFilter">
     <button class="filter-btn active" data-region="all">すべて</button>
     <button class="filter-btn" data-region="北海道・東北">北海道・東北</button>
@@ -385,8 +397,10 @@
   </div>
 
   <div id="pastSection" style="display:none;">
-    <h2 class="section-title">🗄️ 終了したイベント</h2>
-    <div id="pastList"></div>
+    <details class="past-box">
+      <summary id="pastSummary">🗄️ 終了したイベント</summary>
+      <div id="pastList"></div>
+    </details>
   </div>
   <details id="pendingSection" class="pending-box" style="display:none;">
     <summary id="pendingSummary">日付の発表を待っている恒例の催し</summary>
@@ -489,6 +503,10 @@
   let currentUser = null;
   let myCarId = null;
   let allEventsData = [];
+  const VIEWS = { split: 'A 2つに分ける', mark: 'B 印で分ける', hide: 'C 下段は隠す' };
+  const viewParam = new URLSearchParams(window.location.search).get('view');
+  const viewMode = VIEWS[viewParam] ? viewParam : 'mark';
+  let showLower = false;   // view=hide のとき、見に行ける催しも並べるか
   let feedRows = [];       // 全国の催し（feed_events）
   let feedItems = [];      // 一覧・カレンダー用に直したもの
   let currentRegion = 'all';
@@ -536,6 +554,10 @@
 
   window.addEventListener('DOMContentLoaded', () => {
     stashDraftFromUrl();
+    document.getElementById('viewSwitch').innerHTML = '表示の比べ方：' + Object.keys(VIEWS).map(k => {
+      const q = new URLSearchParams(window.location.search); q.set('view', k);
+      return `<a href="?${q.toString()}" class="${k === viewMode ? 'on' : ''}">${VIEWS[k]}</a>`;
+    }).join('');
     if (urlType === '126') {
       document.getElementById('evBackLink').href = '/126/';
       document.documentElement.style.setProperty('--accent', '#D4541A');
@@ -711,7 +733,7 @@
     const dl = ymdLocal(r.entry_deadline);
     if (dl) sub.push(`申込締切 ${dl.getMonth()+1}/${dl.getDate()}`);
     const div = document.createElement('div');
-    div.className = 'event-card feed' + (lower ? ' lower' : '') + (cancelled ? ' cancelled' : '') + (isPast ? ' past' : '');
+    div.className = 'event-card feed' + (lower ? ' lower' : ' upper') + (cancelled ? ' cancelled' : '') + (isPast ? ' past' : '');
     div.id = 'event-' + ev.EventID;
     div.innerHTML = `
       <div class="feed-date">${esc(dateHead)}${r.time_text ? `<span class="slim-time">${esc(r.time_text)}</span>` : ''}</div>
@@ -720,7 +742,7 @@
       ${r.summary ? `<div class="feed-sub">${esc(r.summary)}</div>` : ''}
       ${sub.length ? `<div class="feed-sub">${esc(sub.join(' ／ '))}</div>` : ''}
       <div class="feed-foot">
-        <span class="feed-tag">全国の情報</span>${lower ? '<span class="feed-tag watch">見に行ける</span>' : ''}
+        <span class="feed-tag">全国の情報</span>${lower ? '' : '<span class="feed-tag upper">500・126</span>'}${lower ? '<span class="feed-tag watch">見に行ける</span>' : ''}
         ${src ? `<a class="feed-src" href="${esc(src)}" target="_blank" rel="noopener">出典を見る</a>` : ''}
       </div>`;
     return div;
@@ -759,27 +781,58 @@
 
     // 区切り：今週末（今日〜今週の日曜）／今月／その先は月ごと
     const sunday = new Date(today); sunday.setDate(sunday.getDate() + (7 - sunday.getDay()) % 7);
-    let currentHead = "";
-    filtered.forEach(ev => {
-      let d = new Date(ev.EventDate);
-      // 終了日があれば、終了日が過ぎるまで「今後のイベント」に表示
-      const endDate = ev.EventDateEnd ? new Date(ev.EventDateEnd) : d;
-      const isPast = endDate < today;
-      if (isPast) {
-        if (!ev._feed) pastEl.appendChild(createEventCard(ev, true, d));
-        return;
+    const levelOf = ev => !ev._feed ? 'owner' : ((ev._feed.site_levels || {})['500'] === 'lower' ? 'lower' : 'upper');
+    const isFuture = ev => (ev.EventDateEnd ? new Date(ev.EventDateEnd) : new Date(ev.EventDate)) >= today;
+    const future = filtered.filter(isFuture);
+    const lowerCount = future.filter(ev => levelOf(ev) === 'lower').length;
+
+    function addGroup(items) {
+      let currentHead = "";
+      items.forEach(ev => {
+        const d = new Date(ev.EventDate);
+        const eff = d < today ? today : d;
+        let head;
+        if (eff <= sunday) head = '今週末';
+        else if (eff.getFullYear() === today.getFullYear() && eff.getMonth() === today.getMonth()) head = '今月';
+        else head = `${eff.getFullYear()}年 ${eff.getMonth()+1}月`;
+        if (head !== currentHead) {
+          const h = document.createElement('div'); h.className = 'month-header';
+          h.innerText = head; futureEl.appendChild(h); currentHead = head;
+        }
+        const card = ev._feed ? createFeedCard(ev, false) : createEventCard(ev, false, d);
+        if (viewMode === 'mark' && !ev._feed) {
+          const tag = document.createElement('div'); tag.className = 'kind-row';
+          tag.innerHTML = '<span class="feed-tag owner">オーナーの投稿</span>';
+          card.insertBefore(tag, card.firstChild);
+        }
+        futureEl.appendChild(card);
+      });
+    }
+
+    if (viewMode === 'split') {
+      [['500・126 の催し', future.filter(ev => levelOf(ev) !== 'lower')],
+       ['見に行ける催し', future.filter(ev => levelOf(ev) === 'lower')]].forEach(([title, items]) => {
+        if (!items.length) return;
+        const t = document.createElement('h3'); t.className = 'sub-title'; t.textContent = title;
+        futureEl.appendChild(t);
+        addGroup(items);
+      });
+    } else if (viewMode === 'hide') {
+      addGroup(future.filter(ev => showLower || levelOf(ev) !== 'lower'));
+      if (lowerCount) {
+        const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'lower-toggle';
+        btn.textContent = showLower ? '見に行ける催しを隠す' : `見に行ける催しも表示（${lowerCount}件）`;
+        btn.addEventListener('click', () => { showLower = !showLower; renderEvents(); });
+        futureEl.appendChild(btn);
       }
-      const eff = d < today ? today : d;
-      let head;
-      if (eff <= sunday) head = '今週末';
-      else if (eff.getFullYear() === today.getFullYear() && eff.getMonth() === today.getMonth()) head = '今月';
-      else head = `${eff.getFullYear()}年 ${eff.getMonth()+1}月`;
-      if (head !== currentHead) {
-        const h = document.createElement('div'); h.className = 'month-header';
-        h.innerText = head; futureEl.appendChild(h); currentHead = head;
-      }
-      futureEl.appendChild(ev._feed ? createFeedCard(ev, false) : createEventCard(ev, false, d));
-    });
+    } else {
+      addGroup(future);
+    }
+
+    // 終了した催しはオーナー投稿だけ
+    const past = filtered.filter(ev => !isFuture(ev) && !ev._feed);
+    past.forEach(ev => pastEl.appendChild(createEventCard(ev, true, new Date(ev.EventDate))));
+    document.getElementById('pastSummary').textContent = `🗄️ 終了したイベント（${past.length}件）`;
     document.getElementById('futureSection').style.display = (futureEl.children.length > 0) ? 'block' : 'none';
     document.getElementById('pastSection').style.display = (pastEl.children.length > 0) ? 'block' : 'none';
   }
