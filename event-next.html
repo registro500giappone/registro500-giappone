@@ -406,7 +406,7 @@
       <div class="legend-title">カードの色の見方</div>
       <div class="legend-row"><span class="legend-sw"></span><span><b>オーナーの投稿</b>・<b>管理人の投稿</b>＝このサイトに登録された催し</span></div>
       <div class="legend-row"><span class="legend-sw upper"></span><span><b>500・126</b>＝全国の情報から、500・126 や旧いイタリア車が主役の催し</span></div>
-      <div class="legend-row"><span class="legend-sw lower"></span><span><b>全国の情報</b>（印がこれだけのもの）＝車種を限らないイタリア車・輸入車・旧車の集まり</span></div>
+      <div class="legend-row"><span class="legend-sw lower"></span><span><b>そのほかの全国の情報</b>＝車種を限らない輸入車・旧車の集まり</span></div>
       <div class="legend-note">「全国の情報」は公開されている情報を集めたものです。くわしくは各カードの「出典を見る」からご確認ください。</div>
     </div>
   </div>
@@ -741,7 +741,7 @@
     const r = ev._feed;
     const d = new Date(ev.EventDate);
     const { dateHead } = buildDateDisplay(ev, d);
-    const src = safeUrl(r.source_url) || safeUrl(r.official_url);
+    const src = srcUrl(r);
     const cancelled = r.status === 'cancelled';
     const lower = (r.site_levels || {})['500'] === 'lower';
     const place = [r.prefecture, r.venue].filter(Boolean).join(' ');
@@ -914,7 +914,7 @@
 
   // 同じ催しとして統合された全国の情報があれば、その出典を「出典を見る」として付ける
   function appendMergedSrc(div, ev) {
-    const m = (feedMerged[ev.EventID] || []).map(r => safeUrl(r.source_url) || safeUrl(r.official_url)).find(Boolean);
+    const m = (feedMerged[ev.EventID] || []).map(srcUrl).find(Boolean);
     if (!m) return;
     const p = document.createElement('div');
     p.className = 'feed-foot';
@@ -1235,6 +1235,14 @@ window.submitEvent = async () => {
   // href に入れてよいのは http(s) だけ（投稿画面は type="url" しか見ておらず javascript: が通る）
   function safeUrl(u) {
     return (u && /^https?:\/\//i.test(String(u).trim())) ? String(u).trim() : '';
+  }
+
+  // 出典として使える URL（自サイト registro500.com 向けは除く）。無ければ ''
+  function srcUrl(r) {
+    return [r.source_url, r.official_url].map(safeUrl).find(u => {
+      if (!u) return false;
+      try { return !/^(www\.)?registro500\.com$/i.test(new URL(u).hostname); } catch (e) { return false; }
+    }) || '';
   }
 
   function linkify(s) {
