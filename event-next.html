@@ -240,6 +240,14 @@
     .confirm-row { margin-bottom: 10px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
     .confirm-label { font-size: 0.8rem; color: #666; font-weight: bold; display: block; }
     .confirm-val { font-size: 1rem; color: #333; white-space: pre-wrap; }
+    .dup-ask-item { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #eee; }
+    .dup-ask-item .btn-final { width: 100%; margin-top: 8px; background: var(--accent); }
+    .dup-ask-place { font-size: 0.9rem; color: #666; }
+    .dup-ask-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+    .dup-ask-actions .dup-ask-back { background: #888; }
+    .dup-ask-continue { width: 100%; box-sizing: border-box; background: transparent; color: var(--accent); border: 2px solid var(--accent); padding: 12px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: inherit; }
+    .dup-ask-actions .btn-back { flex: none; width: 100%; box-sizing: border-box; }
+    .event-card.dup-hit { outline: 3px solid var(--accent); outline-offset: 2px; box-shadow: 0 0 0 6px rgba(31,92,61,0.18); transition: outline-color 1s, box-shadow 1s; }
     .btn-group { display: flex; gap: 10px; }
     .btn-back { background: #bbb; color: white; flex: 1; border: none; padding: 12px; border-radius: 6px; font-weight: bold; cursor: pointer; }
     .btn-final { background: var(--danger); color: white; flex: 1; border: none; padding: 12px; border-radius: 6px; font-weight: bold; cursor: pointer; }
@@ -336,8 +344,8 @@
       .modal-content { background: #2b2721; color: #ece6d9; }
       .form-input, .form-textarea, .form-select { background: #221f1a; color: #ece6d9; border-color: #403a30; }
       .confirm-view { background: #221f1a; }
-      .confirm-row { border-bottom-color: #403a30; }
-      .confirm-label { color: #a89e8c; }
+      .confirm-row, .dup-ask-item { border-bottom-color: #403a30; }
+      .confirm-label, .dup-ask-place { color: #a89e8c; }
       .confirm-val { color: #ece6d9; }
       .view-toggle-btn { background: #2b2721; color: #a89e8c; border-color: #403a30; }
       .view-toggle-btn.active { background: #7fb894; color: #1a1714; border-color: #7fb894; }
@@ -504,6 +512,16 @@
       <button type="button" onclick="closeModal()" style="width:100%; margin-top:10px; background:none; border:none; color:#666;">キャンセル</button>
     </form>
 
+    <div id="dupAskView" class="confirm-view">
+      <h3>この催しですか？</h3>
+      <p style="margin:0 0 12px; font-size:0.95rem;">同じ日に、次の催しがすでに載っています。</p>
+      <div id="dupAskList"></div>
+      <div class="dup-ask-actions">
+        <button type="button" class="dup-ask-continue" onclick="dupAskContinue()">別の催しです（投稿を続ける）</button>
+        <button type="button" class="btn-back dup-ask-back" onclick="hideDupAsk()">戻る</button>
+      </div>
+    </div>
+
     <div id="confirmView" class="confirm-view">
       <h3>以下の内容で送信しますか？</h3>
       <div id="confirmContent"></div>
@@ -653,7 +671,7 @@
 
   async function fetchEvents() {
     try {
-      // feed_id・mode は段3の migration で足す列。まだ無い間は無しで読み直す（一覧は出る）
+      // feed_id・mode はあとから足した列。無い環境では無しで読み直す（一覧は出る）
       const evSelect = (extraEv, extraPart) => `
           EventID:id,
           EventName:event_name,
@@ -1107,8 +1125,64 @@ window.openEdit = async (eventId) => {
     }
   }
 
-  function resetForm() { document.getElementById('eventForm').reset(); document.getElementById('eventForm').EventID.value = ""; document.getElementById('weekdayLabelEnd').textContent = ''; }
-  function closeModal() { document.getElementById('postModal').style.display = 'none'; }
+  function resetForm() { hideDupAsk(); document.getElementById('eventForm').reset(); document.getElementById('eventForm').EventID.value = ""; document.getElementById('weekdayLabelEnd').textContent = ''; }
+  function closeModal() { hideDupAsk(); document.getElementById('postModal').style.display = 'none'; }
+
+  // ── 投稿前の「この催しですか？」─────────────────────────────────────
+  // 新規投稿のとき、日付が重なり県も合う全国の催しがすでに載っていれば、二重にならないよう先に尋ねる。
+  function ymdOnly(s) { const m = /^(\d{4}-\d{2}-\d{2})/.exec(s || ''); return m ? m[1] : ''; }
+  function prefKey(p) { return (p || '').replace(/^(.{2,})[都府県]$/, '$1'); }
+  function datesOverlap(aStart, aEnd, bStart, bEnd) {
+    const as = ymdOnly(aStart), ae = ymdOnly(aEnd) || as, bs = ymdOnly(bStart), be = ymdOnly(bEnd) || bs;
+    if (!as || !bs) return false;
+    return as <= be && bs <= ae;
+  }
+  function prefMatches(location, rowPref) {
+    const read = prefKey(prefectureOf(location));
+    if (!read || !PREFECTURES.includes(read)) return true;   // 入力から県が読めない
+    const rp = prefKey(rowPref);
+    if (!rp) return true;                                      // 行に県が無い
+    return read === rp;
+  }
+  function findDupCandidates(start, end, location) {
+    const pool = feedRows.concat(Object.values(feedMerged).reduce((a, l) => a.concat(l), []));
+    const seen = {};
+    return pool.filter(r => {
+      if (seen[r.id]) return false; seen[r.id] = true;
+      return r.row_type !== 'pending' && (r.status === 'active' || r.status === 'merged')
+        && datesOverlap(start, end, r.start_date, r.end_date)
+        && prefMatches(location, r.prefecture);
+    });
+  }
+  function hideDupAsk() {
+    const v = document.getElementById('dupAskView');
+    if (v.style.display !== 'block') return;
+    v.style.display = 'none';
+    if (document.getElementById('confirmView').style.display !== 'block') document.getElementById('eventForm').style.display = 'block';
+  }
+  window.hideDupAsk = hideDupAsk;
+  window.dupAskContinue = () => { document.getElementById('dupAskView').style.display = 'none'; showConfirmView(); };
+  window.dupAskPick = (feedId) => {
+    const r = feedRows.concat(Object.values(feedMerged).reduce((a, l) => a.concat(l), [])).find(x => String(x.id) === String(feedId));
+    closeModal();
+    if (!r) return;
+    const cardId = r.status === 'merged' ? (r.dup_of ? 'event-' + r.dup_of : '') : 'event-feed:' + r.id;
+    if (!cardId) return;
+    let el = document.getElementById(cardId);
+    if (!el) {
+      currentRegion = 'all';
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.region === 'all'));
+      switchView('list');
+      renderEvents();
+      el = document.getElementById(cardId);
+    }
+    if (!el) return;
+    const box = el.closest('details');
+    if (box) box.open = true;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('dup-hit');
+    setTimeout(() => el.classList.remove('dup-hit'), 4000);
+  };
 
   // ── 週次探索メールからの下書き（?draft=1&…）─────────────────────────
   // py/find_events.py が候補ごとに作るリンクから開いたときだけ、投稿フォームを
@@ -1187,6 +1261,30 @@ window.showConfirm = () => {
       }
     }
 
+    // 新規投稿のときだけ、すでに載っている全国の催しと同じものか尋ねる
+    if (!form.EventID.value) {
+      const cands = findDupCandidates(form.inputDate.value, form.inputDateEnd.value, form.Location.value);
+      if (cands.length) {
+        document.getElementById('dupAskList').innerHTML = cands.map(r => {
+          const sd = ymdLocal(r.start_date);
+          const ed = ymdLocal(r.end_date);
+          const dateText = sd ? buildDateDisplay({ EventDateEnd: ed && r.end_date !== r.start_date ? r.end_date + 'T00:00:00' : null }, sd).dateHead : '';
+          const place = [r.prefecture, r.venue].filter(Boolean).join(' ');
+          return `<div class="dup-ask-item">
+            <div class="confirm-row" style="border-bottom:none; margin-bottom:0;"><span class="confirm-label">${esc(dateText)}</span><div class="confirm-val">${esc(r.name)}</div>${place ? `<div class="confirm-val dup-ask-place">📍 ${esc(place)}</div>` : ''}</div>
+            <button type="button" class="btn-final" data-fid="${esc(String(r.id))}" onclick="dupAskPick(this.dataset.fid)">この催しです</button>
+          </div>`;
+        }).join('');
+        form.style.display = 'none';
+        document.getElementById('dupAskView').style.display = 'block';
+        return;
+      }
+    }
+    showConfirmView();
+  };
+
+  function showConfirmView() {
+    const form = document.getElementById('eventForm');
     // 表示用の時間を取得
     const timeDisplay = form.inputTime.value ? `${form.inputTime.value}〜` : "";
     const dateEndDisplay = form.inputDateEnd.value ? ` ～ ${form.inputDateEnd.value}` : "";
@@ -1198,7 +1296,7 @@ window.showConfirm = () => {
     `;
     form.style.display = 'none';
     document.getElementById('confirmView').style.display = 'block';
-  };
+  }
   window.hideConfirm = () => { document.getElementById('confirmView').style.display = 'none'; document.getElementById('eventForm').style.display = 'block'; };
 
 window.submitEvent = async () => {
