@@ -747,7 +747,32 @@
     return targets.some(pref => ev.Location.includes(pref));
   }
 
-  function createFeedCard(ev, isPast) {
+  // 格上げ済みの行（events.feed_id あり）に対応する、重なりで統合された全国の行
+  function feedTimeText(ev) {
+    const r = feedSrcRow(ev);
+    return r && r.time_text ? r.time_text : '';
+  }
+  function feedSrcRow(ev) {
+    return ev && ev.FeedID ? ((feedMerged[ev.EventID] || [])[0] || null) : null;
+  }
+  // 時刻表記の終了時刻（「9:30〜15:00」「9:30~15:00」「9:30-15:00」の形だけ）。読めなければ null
+  function endMinutes(timeText) {
+    const m = /(\d{1,2}):(\d{2})\s*[〜～~\-]\s*(\d{1,2}):(\d{2})/.exec(timeText || '');
+    return m ? (+m[3]) * 60 + (+m[4]) : null;
+  }
+  // 当日で、終了時刻がはっきり読めて、それを過ぎたら true（ボタンを出さない）。読めない形は当日いっぱい
+  function endedToday(ev, timeText) {
+    const end = endMinutes(timeText);
+    if (end === null) return false;
+    const now = new Date();
+    const d = new Date(ev.EventDate);
+    const last = ev.EventDateEnd ? new Date(ev.EventDateEnd) : d;
+    if (last.toDateString() !== now.toDateString()) return false;
+    return now.getHours() * 60 + now.getMinutes() > end;
+  }
+
+  // evtId があれば、格上げ済みの events の行を全国のカードの見た目で出す（表明は events への直接 insert）
+  function createFeedCard(ev, isPast, evtId) {
     const r = ev._feed;
     const d = new Date(ev.EventDate);
     const { dateHead } = buildDateDisplay(ev, d);
@@ -772,7 +797,7 @@
         <span class="feed-tag">全国の情報</span>${lower ? '' : '<span class="feed-tag upper">500・126</span>'}
         ${src ? `<a class="feed-src" href="${esc(src)}" target="_blank" rel="noopener">出典を見る</a>` : ''}
       </div>
-      ${cancelled ? '' : partBlockHtml({ kind: 'feed', id: r.id, canJoin: r.can_enter !== false, canWatch: r.can_watch !== false }, [], false)}`;
+      ${cancelled ? '' : partBlockHtml({ kind: evtId ? 'event' : 'feed', id: evtId || r.id, canJoin: r.can_enter !== false, canWatch: r.can_watch !== false }, [], endedToday(ev, r.time_text))}`;
     return div;
   }
 
@@ -855,7 +880,7 @@
           h.innerText = head; futureEl.appendChild(h); currentHead = head;
         }
         const card = ev._feed ? createFeedCard(ev, false) : createEventCard(ev, false, d);
-        if (!ev._feed) {
+        if (!ev._feed && !card.classList.contains('feed')) {
           const tag = document.createElement('div'); tag.className = 'kind-row';
           tag.innerHTML = ev.FeedID
             ? '<span class="feed-tag">全国の情報</span>'
@@ -911,15 +936,23 @@
     const isOwner = currentUser && ((ev.OwnerID && ev.OwnerID === myCarId) || myCarId === 'ADMIN');
     const edit = `<button class="btn-edit" onclick="openEdit('${esc(ev.EventID)}')">✏️ 編集</button><button class="btn-delete" onclick="deleteEvent('${esc(ev.EventID)}')">🗑️ 削除</button>`;
     const share = `<button class="btn-share" onclick="shareEvent('${esc(ev.EventID)}')">🔗 シェア</button>`;
+    // 全国の情報から格上げした行は、個別ページができるまでシェアを出さない（行き先が無いため）
+    const shareOk = !(ev.FeedID && !eventSlugs[ev.EventID]);
     if (slim) return isOwner ? `<div class="ev-admin-row">${edit}</div>` : '';
-    if (isOwner) return `<div class="ev-admin-row">${edit}${share}</div>`;
-    return `<div class="ev-admin-row">${share}</div>`; // 管理者でなくてもシェアは出す
+    if (isOwner) return `<div class="ev-admin-row">${edit}${shareOk ? share : ''}</div>`;
+    return shareOk ? `<div class="ev-admin-row">${share}</div>` : ''; // 管理者でなくてもシェアは出す
   }
 
   // 一覧のカード。日付・名前・都道府県・参加人数だけを出し、
   // 住所の詳細／説明文／参加ボタン／写真は個別ページ /event/<slug>/ が持つ。
   function createEventCard(ev, isPast, dateObj) {
     if (ev._feed) return createFeedCard(ev, isPast);
+    if (ev.FeedID && !(ev.Participants || []).some(p => p.OwnerID && p.HandleName && p.OwnerID !== 'undefined')) {
+      const fr = feedSrcRow(ev);
+      if (fr) {
+        return createFeedCard(Object.assign({}, ev, { _feed: fr }), isPast, ev.EventID);
+      }
+    }
     const slug = eventSlugs[ev.EventID];
     // 登録直後で個別ページがまだ生成されていないイベントは行き先が無いので、
     // 従来どおり詳細付きのカードで出す（情報も行き先も無い、という状態を作らない）。
@@ -942,7 +975,7 @@
     div.innerHTML = `
       ${adminRowHtml(ev, true)}
       <a class="slim-link" href="/event/${slug}/">
-        <div class="slim-date">${esc(dateHead)}${timeStr ? `<span class="slim-time">${esc(timeStr.trim())}</span>` : ''}</div>
+        <div class="slim-date">${esc(dateHead)}${ev.FeedID ? (feedTimeText(ev) ? `<span class="slim-time">${esc(feedTimeText(ev))}</span>` : '') : (timeStr ? `<span class="slim-time">${esc(timeStr.trim())}</span>` : '')}</div>
         <h3 class="slim-title">${esc(ev.EventName)}${carTypeBadgeHtml(ev)}</h3>
         <div class="slim-meta">
           <span class="slim-pref">📍 ${esc(prefectureOf(ev.Location))}</span>
@@ -950,7 +983,7 @@
           <span class="slim-more">詳しく見る →</span>
         </div>
       </a>
-      ${partBlockHtml({ kind: 'event', id: ev.EventID, canJoin: true, canWatch: true }, allPart, isPast)}
+      ${partBlockHtml({ kind: 'event', id: ev.EventID, canJoin: true, canWatch: true }, allPart, isPast || (ev.FeedID && endedToday(ev, feedTimeText(ev))))}
     `;
     appendMergedSrc(div, ev);
     return div;
@@ -976,19 +1009,19 @@
     // 返ってくる・2026-11-20 実測）。古いキャッシュには CreatedAt が無いので、その間は元の順のまま。
     const participants = (ev.Participants || []).filter(p => p.OwnerID && p.HandleName && p.OwnerID !== 'undefined');
 
-    const { dateDisplay } = buildDateDisplay(ev, dateObj);
+    const { dateDisplay, dateHead } = buildDateDisplay(ev, dateObj);
     const adminHtml = adminRowHtml(ev);
     const carTypeBadge = carTypeBadgeHtml(ev);
 
     div.innerHTML = `
       ${adminHtml}
-      <div class="ev-date">${esc(dateDisplay)}</div>
+      <div class="ev-date">${esc(ev.FeedID ? dateHead : dateDisplay)}${ev.FeedID && feedTimeText(ev) ? `<span class="slim-time">${esc(feedTimeText(ev))}</span>` : ''}</div>
       <h3 class="ev-title">${esc(ev.EventName)}${carTypeBadge}</h3>
       <div class="ev-info-row"><span class="ev-label">開催場所</span><div class="ev-info-val">${esc(ev.Location)}</div></div>
       ${ev.Fee ? `<div class="ev-info-row"><span class="ev-label">費用</span><div class="ev-info-val">${esc(ev.Fee)}</div></div>` : ''}
       <div class="ev-desc">${linkify(ev.Description)}</div>
-      ${safeUrl(ev.URL) ? `<div class="ev-url-row">🔗 参照URL: <a href="${esc(safeUrl(ev.URL))}" target="_blank" rel="noopener nofollow">${esc(ev.URL)}</a></div>` : ''}
-      ${partBlockHtml({ kind: 'event', id: ev.EventID, canJoin: true, canWatch: true }, participants, isPast)}
+      ${!ev.FeedID && safeUrl(ev.URL) ? `<div class="ev-url-row">🔗 参照URL: <a href="${esc(safeUrl(ev.URL))}" target="_blank" rel="noopener nofollow">${esc(ev.URL)}</a></div>` : ''}
+      ${partBlockHtml({ kind: 'event', id: ev.EventID, canJoin: true, canWatch: true }, participants, isPast || (ev.FeedID && endedToday(ev, feedTimeText(ev))))}
       ${ev.FeedID || !ev.OwnerID ? '' : `<div class="ev-footer">${ev.OwnerID === 'ADMIN' ? `<span class="owner-badge">👤 ${esc(ev.OwnerName)}</span>` : `<a href="/detail?doc=${encodeURIComponent(ev.OwnerID)}" class="owner-badge" target="_blank">👤 ${esc(ev.OwnerName)}</a>`}</div>`}
     `;
     appendMergedSrc(div, ev);
