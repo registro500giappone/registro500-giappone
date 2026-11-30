@@ -725,7 +725,7 @@
     try {
       let q = supabaseClient
         .from('feed_events')
-        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,status,dup_of,can_enter,can_watch');
+        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,candidate_text,status,dup_of,can_enter,can_watch');
       if (!FEED_ONLY) q = q.neq('status', 'hidden');
       const { data, error } = await q;
       if (error) throw error;
@@ -859,11 +859,13 @@
       const months = (r.usual_months || []).map(m => m + '月').join('・');
       const pd = ymdLocal(r.prev_date);
       const prev = pd ? `前回 ${pd.getFullYear()}/${pd.getMonth()+1}/${pd.getDate()}${r.prev_venue ? ' ' + r.prev_venue : ''}` : '';
+      // 「例年◯月」だけの言葉は、左の「例年 ◯月」と同じ文なので重ねて出さない
+      const cand = (r.candidate_text && !/^例年\s*\d+月$/.test(r.candidate_text.trim())) ? r.candidate_text : '';
       const url = safeUrl(r.official_url) || safeUrl(r.source_url);
       const div = document.createElement('div');
       div.className = 'pending-item';
       div.innerHTML = `${url ? `<a class="feed-src" href="${esc(url)}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}
-        <small>${[months ? '例年 ' + months : '', prev].filter(Boolean).map(esc).join(' ／ ')}</small>`;
+        <small>${[months ? '例年 ' + months : '', prev].filter(Boolean).map(esc).join(' ／ ')}</small>${cand ? `<small>${esc(cand)}</small>` : ''}`;
       list.appendChild(div);
     });
   }
