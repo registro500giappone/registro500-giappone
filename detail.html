@@ -24,6 +24,7 @@
   <script src="/rg-util.js"></script>
   <!-- 左下「一つ前に戻る」（ホーム画面起動時のみ）／右下「先頭へ」の浮かぶボタン -->
   <script src="fab-nav.js" defer></script>
+  <script src="/owner-notes.js" defer></script>
   <!-- 車載マエストロの判定基準とシール意匠の正本（equipment-edit.html / equipment.html と共有） -->
   <script src="equipment-maestro.js"></script>
   <!-- 「この車の立ち位置」の集計で使う正規化関数（stats.html と共有） -->
@@ -417,6 +418,7 @@
    </header>
 
    <main class="rg-container" style="padding-top:1rem;">
+     <div id="ownerNotesSlot"></div>
      <div id="loading" class="rg-loading">詳細データを読み込んでいます...</div>
      <div id="content" style="display:none;">
       <div class="is-sold-banner">この車両は過去に登録されていた記録です（現在は別のオーナー、または手放し済み）</div>
@@ -1155,6 +1157,9 @@
       if(isOwner) {
         const carType = currentCar.car_type || '500';
         document.getElementById('ownerMenuArea').style.display = 'block';
+        // 管理人からのお知らせ（この車の持ち主が見ているときだけ）
+        { const go = () => window.RGOwnerNotes && RGOwnerNotes.mount(document.getElementById('ownerNotesSlot'), { sb: supabaseClient, carId: currentCar.document_id });
+          if (window.RGOwnerNotes) go(); else window.addEventListener('DOMContentLoaded', go); }
         document.getElementById('editLink').href = `/edit?doc=${currentCar.document_id}&type=${carType}`;
         document.getElementById('addEpisodeLink').href = `/episode-edit?car=${currentCar.document_id}`;
         document.getElementById('newCarLink').href = `/edit?mode=new&type=${carType}`;
