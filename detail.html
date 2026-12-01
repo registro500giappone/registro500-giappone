@@ -390,13 +390,13 @@
           <button class="rg-menu-btn" type="button" aria-expanded="false" aria-haspopup="true" onclick="toggleOwnerMenu()">マイメニュー ▾</button>
           <ul class="rg-dropdown-menu">
             <li><h6 class="rg-dropdown-header">車両管理</h6></li>
-            <!-- 2026-10-29 ユーザー決裁：マイ整備手帳は車両管理の一番上。MAINT_ON_CAR_PAGE（または ?maint-preview）のときだけ出す -->
+            <!-- 2026-10-29 ユーザー決裁：マイ整備手帳は車両管理の一番上。持ち主にだけ出す -->
             <li id="myMaintItem" style="display:none;"><a class="rg-dropdown-item" href="/my-maintenance" id="myMaintLink">🛠️ マイ整備手帳</a></li>
-            <!-- 2026-11-04 ユーザー決裁：給油はマイ整備手帳のすぐ下。FUEL_ON_CAR_PAGE（または ?fuel-preview）のときだけ出す -->
+            <!-- 2026-11-04 ユーザー決裁：給油はマイ整備手帳のすぐ下。持ち主にだけ出す -->
             <li id="myFuelItem" style="display:none;"><a class="rg-dropdown-item" href="/my-fuel" id="myFuelLink">⛽ 給油を記録する</a></li>
             <li><a class="rg-dropdown-item is-bold" href="#" id="editLink">✏️ この車両を編集</a></li>
             <li><a class="rg-dropdown-item" href="/episode-edit" id="addEpisodeLink">📖 ストーリーを追加</a></li>
-            <!-- 2026-11-11 ユーザー決裁：ブログ・SNSとつなぐはストーリーの下。ARTICLES_ON_CAR_PAGE（または ?articles-preview）のときだけ出す -->
+            <!-- 2026-11-11 ユーザー決裁：ブログ・SNSとつなぐはストーリーの下。持ち主にだけ出す -->
             <li id="myArticlesItem" style="display:none;"><a class="rg-dropdown-item" href="/my-articles">📝 ブログ・SNSとつなぐ</a></li>
             <!-- 2026-08-10 ユーザー確定: 自分の車載手帳を直す入口が /equipment の最下部（92%地点）
                  にしか無く、オーナー本人が自分のデータに辿り着けなかったため、本人メニューに置く。
@@ -406,7 +406,7 @@
             <li><a class="rg-dropdown-item" href="/edit?mode=new" id="newCarLink">➕ 2台目を登録する</a></li>
             <li><hr class="rg-dropdown-divider"></li>
             <li><a class="rg-dropdown-item is-muted" href="/edit" id="carListLink">🏠 管理車両一覧へ</a></li>
-            <!-- 2026-11-11 ユーザー決裁：バックアップは管理車両一覧の下（区切り線と削除の上）。BACKUP_ON_CAR_PAGE（または ?backup-preview）のときだけ出す -->
+            <!-- 2026-11-11 ユーザー決裁：バックアップは管理車両一覧の下（区切り線と削除の上）。持ち主にだけ出す -->
             <li id="myBackupItem" style="display:none;"><a class="rg-dropdown-item" href="/my-backup">💾 記録をバックアップ</a></li>
             <!-- 2026-11-17 ユーザー指示：マイメニューにもログアウト（削除の区切り線の上＝削除を末尾に孤立させたまま） -->
             <li><a class="rg-dropdown-item is-muted" href="#" onclick="ownerLogout(); return false;">🚪 ログアウト</a></li>
@@ -1164,18 +1164,12 @@
         document.getElementById('addEpisodeLink').href = `/episode-edit?car=${currentCar.document_id}`;
         document.getElementById('newCarLink').href = `/edit?mode=new&type=${carType}`;
         document.getElementById('carListLink').href = `/edit?type=${carType}`;
-        if (maintOn) {
-          document.getElementById('myMaintLink').href = `/my-maintenance?car=${encodeURIComponent(currentCar.document_id)}`;
-          document.getElementById('myMaintItem').style.display = '';
-        }
-        if (fuelOn) {
-          document.getElementById('myFuelLink').href = `/my-fuel?car=${encodeURIComponent(currentCar.document_id)}`;
-          document.getElementById('myFuelItem').style.display = '';
-        }
-        if (articlesOn) document.getElementById('myArticlesItem').style.display = '';
-        if (BACKUP_ON_CAR_PAGE || new URLSearchParams(location.search).has('backup-preview')) {
-          document.getElementById('myBackupItem').style.display = '';
-        }
+        document.getElementById('myMaintLink').href = `/my-maintenance?car=${encodeURIComponent(currentCar.document_id)}`;
+        document.getElementById('myMaintItem').style.display = '';
+        document.getElementById('myFuelLink').href = `/my-fuel?car=${encodeURIComponent(currentCar.document_id)}`;
+        document.getElementById('myFuelItem').style.display = '';
+        document.getElementById('myArticlesItem').style.display = '';
+        document.getElementById('myBackupItem').style.display = '';
         updateMaintAdd();
         updateFuelAdd();
         const addBtn = document.getElementById('addEpisodeBtn');
@@ -1547,20 +1541,12 @@
 
     let rgHistoryRows = [];
 
-    // 整備手帳（マイ整備手帳で書いた記録）を歩みに混ぜる。
-    // 公開の準備が整うまで止めておく＝URL に ?maint-preview を付けたときだけ出す（止めている間は maint-view.js も読まない）
-    const MAINT_ON_CAR_PAGE = true;
-    const maintOn = MAINT_ON_CAR_PAGE || new URLSearchParams(location.search).has('maint-preview');
+    // 整備手帳（マイ整備手帳で書いた記録）を歩みに混ぜる（2026-11-13 公開済・公開スイッチは撤去）
     let rgMaintRecs = {};
     let rgHistoryFilter = { mode: 'all', area: null };
 
     // ブログ・SNSとつなぐ（つないだ投稿＝ブログ・動画・Instagram へのリンク・/my-articles で載せる）。正本 owner-articles/HANDOFF.md
-    // 公開の準備が整うまで止めておく＝URL に ?articles-preview を付けたときだけ出す
-    const ARTICLES_ON_CAR_PAGE = true;
     const isIgUrl = u => /^https:\/\/(www\.)?instagram\.com\//i.test(u || '');
-    // わたしの記録をバックアップ（/my-backup）のマイメニュー入口。
-    const BACKUP_ON_CAR_PAGE = true;
-    const articlesOn = ARTICLES_ON_CAR_PAGE || new URLSearchParams(location.search).has('articles-preview');
     function articleLineHtml(a) {
       const url = /^https:\/\//.test(a.url || '') ? a.url : '';
       const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(a.title)}</a>` : esc(a.title);
@@ -1647,7 +1633,7 @@
     // 歩み欄の下に持ち主だけ「＋ 整備を記録する」（2026-10-29 ユーザー決裁）。ログインの判定が歩みより後に来ることがあるので両方から呼ぶ
     function updateMaintAdd() {
       const list = document.getElementById('episodesList');
-      if (!list || !maintOn || !currentCar) return;
+      if (!list || !currentCar) return;
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
       let box = document.getElementById('maintAddBox');
       if (!isOwner) { if (box) box.remove(); return; }
@@ -1683,12 +1669,11 @@
         supabaseClient.from('event_participants').select('event_id').eq('car_id', carDocId),
         fetch('/event-slugs.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}),
         supabaseClient.from('equipment_records').select('created_at, updated_at').eq('vehicle_id', carDocId).eq('is_public', true),
-        maintOn ? fetchMaintRows(carDocId) : Promise.resolve([]),
+        fetchMaintRows(carDocId),
         // 整備の記事の箇所名は maint-view.js の AREAS を使う。伏せた行は RLS が本人と管理人にだけ返す
-        articlesOn ? Promise.all([supabaseClient.from('owner_articles')
+        Promise.all([supabaseClient.from('owner_articles')
           .select('id, title, url, site_name, published_on, is_maintenance, areas, is_hidden, created_at')
           .eq('car_id', carDocId), loadMaintView().catch(() => {})]).then(([r]) => { if (r.error) throw r.error; return r.data || []; })
-          : Promise.resolve([])
       ]);
 
       // ① car_history（登録・更新・売却）。取れなければ currentCar.created_at で登録行だけ作る
@@ -1864,12 +1849,9 @@
     }
 
     // ─── 給油の記録（/my-fuel・2026-11-04） ───
-    // 公開の準備が整うまで止めておく＝URL に ?fuel-preview を付けたときだけ出す（止めている間は fuel-view.js も読まない）
-    const FUEL_ON_CAR_PAGE = true;
-    const fuelOn = FUEL_ON_CAR_PAGE || params.has('fuel-preview');
     let fuelLoaded = false;   // 記録が0件でも、持ち主には欄と「＋ 給油を記録する」を出すため
     async function loadFuel() {
-      if (!fuelOn || !currentCar) return;
+      if (!currentCar) return;
       // 公開の行だけが返る。燃費の区間は非公開の行も含めて DB が数える（間の給油が抜けて燃費が狂わないように）
       const { data, error } = await supabaseClient.rpc('fuel_public_rows', { p_car: currentCar.document_id });
       if (error) return;
@@ -1888,7 +1870,7 @@
     }
     // 給油の欄の下に持ち主だけ「＋ 給油を記録する」（整備の「＋ 整備を記録する」と同じ形・2026-11-04 ユーザー決裁）
     function updateFuelAdd() {
-      if (!fuelOn || !currentCar || !fuelLoaded) return;
+      if (!currentCar || !fuelLoaded) return;
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
       const sec = document.getElementById('fuelSection'), content = document.getElementById('fuelContent');
       const empty = !content.querySelector('.fv-row');

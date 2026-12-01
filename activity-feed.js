@@ -20,11 +20,7 @@
     { test: c => c === 'year', label: '年式' }
   ];
   // つないだ投稿（ブログ・動画・Instagram へのリンク・/my-articles で載せる）。正本 owner-articles/HANDOFF.md
-  // 公開の準備が整うまで止めておく＝開いているページの URL に ?articles-preview を付けたときだけ出す（一覧・トップの帯とも）
-  const ARTICLES_IN_FEED = true;
-  // 整備の記録（/my-maintenance・2026-11-04 ユーザー決裁）。整備手帳の公開（detail.html の MAINT_ON_CAR_PAGE）と同時に true。
-  // それまでは開いているページの URL に ?maint-preview を付けたときだけ出す（一覧・トップの帯とも）
-  const MAINT_IN_FEED = true;
+  // 整備の記録（/my-maintenance・2026-11-04 ユーザー決裁）も混ぜる。どちらも 2026-11-13 公開済（公開スイッチは撤去）
   const PHOTO_COLS = ['photo_main', 'photo_front', 'photo_side', 'photo_rear', 'photo_interior', 'photo_engine', 'photo_steering_cluster'];
 
   function jstDayKey(d) {
@@ -40,8 +36,6 @@
   async function load(days) {
     const since = new Date(Date.now() - days * DAY_MS).toISOString();
     const sinceT = new Date(since).getTime();
-    const articlesOn = ARTICLES_IN_FEED || new URLSearchParams(location.search).has('articles-preview');
-    const maintOn = MAINT_IN_FEED || new URLSearchParams(location.search).has('maint-preview');
     const [carsRes, histRes, recRes, expRes, epiRes, partRes, slugsRes, toolRes, artRes, maintRes] = await Promise.allSettled([
       supabaseClient.from('cars').select('document_id, handle_name, car_type, year, model_display_c, is_sold, created_at, ' + PHOTO_COLS.join(', ')),
       supabaseClient.from('car_history').select('car_id, fields, occurred_at').eq('kind', 'updated').gte('occurred_at', since),
@@ -58,12 +52,12 @@
       supabaseClient.from('owner_tools').select('car_id, name, created_at').eq('is_hidden', false).gte('created_at', since),
       // つないだ投稿は「貼った日」で並べる（ブログの投稿日で並べると、昔の記事を貼ったときに一覧の奥へ沈む）。
       // 伏せた行は本人にも RLS で返るので、ここで外す
-      articlesOn ? supabaseClient.from('owner_articles').select('car_id, title, url, site_name, created_at')
-        .eq('is_hidden', false).gte('created_at', since) : Promise.resolve({ data: [] }),
+      supabaseClient.from('owner_articles').select('car_id, title, url, site_name, created_at')
+        .eq('is_hidden', false).gte('created_at', since),
       // 整備の記録は「書いた日」で並べる（新着）。まとめて移した日も1台1日1行に畳まれる。
       // 非公開の行は本人には RLS で返るので、公開の条件は必ず付ける。作業日待ちの行は他人に見えないので出さない
-      maintOn ? supabaseClient.from('maint_records').select('id, car_id, title, created_at')
-        .eq('is_public', true).not('work_date', 'is', null).gte('created_at', since) : Promise.resolve({ data: [] })
+      supabaseClient.from('maint_records').select('id, car_id, title, created_at')
+        .eq('is_public', true).not('work_date', 'is', null).gte('created_at', since)
     ]);
     const ok = r => (r.status === 'fulfilled' && r.value && !r.value.error && r.value.data) || [];
 

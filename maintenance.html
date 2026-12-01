@@ -93,9 +93,6 @@
   function track(name, params) { try { if (typeof gtag === 'function') gtag('event', name, params || {}); } catch (e) {} }
 
   // 整備の投稿（つないだ投稿のうち「🔧 整備のこと」にした行）も混ぜる。正本 owner-articles/HANDOFF.md
-  // 公開の準備が整うまで止めておく＝URL に ?articles-preview を付けたときだけ出す
-  const ARTICLES_ON_MAINT_LIST = true;
-  const articlesOn = ARTICLES_ON_MAINT_LIST || new URLSearchParams(location.search).has('articles-preview');
 
   // 「👍 参考になった」（数は出さない・書いた人に翌朝メール＝2026-11-04）。一覧を描く前に準備を始める
   MaintView.initHelpful(supabaseClient, { track });
@@ -328,7 +325,7 @@
     // 整備の記事。伏せた行は本人にも RLS で返るので、ここでは明示的に外す
     let qa = null;
     // 記事は印を持たないので、印で絞るときは混ぜない
-    if (articlesOn && !task) {
+    if (!task) {
       qa = supabaseClient.from('owner_articles')
         .select('id, car_id, title, url, site_name, published_on, areas, created_at')
         .eq('is_maintenance', true).eq('is_hidden', false)
