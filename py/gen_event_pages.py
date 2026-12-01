@@ -794,7 +794,7 @@ def render_review(live, counts) -> str:
         for ev, slug, start in items:
             n = counts.get(ev["id"], 0)
             # 一覧に細かい住所は出さない（それは個別ページの仕事）。県名が無い登録だけ先頭行を短く。
-            loc = find_prefecture(ev.get("location")) or (ev.get("location") or "").splitlines()[0][:14]
+            loc = find_prefecture(ev.get("location")) or ((ev.get("location") or "").splitlines() or [""])[0][:14]
             out.append(
                 f'<tr><td class="d">{start:%Y/%m/%d}（{"月火水木金土日"[start.weekday()]}）'
                 f'{f"<br><small>{start:%H:%M}〜</small>" if has_time(start) else ""}</td>'
