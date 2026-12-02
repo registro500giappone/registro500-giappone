@@ -1,5 +1,5 @@
 -- database_schema.sql ―― 本番 Supabase（public スキーマ）の写し
--- 生成: 2026-11-29 16:17 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
+-- 生成: 2026-12-02 09:52 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
 -- ⚠️ 手で編集しない。スキーマを変えたら migration を当ててから再生成する。
 -- ⚠️ そのまま流して復元する用途ではない（依存順・GRANT・storage/auth スキーマは含まない）。読むための資料。
 
@@ -421,10 +421,12 @@ create table public.event_participants (
   event_id text,
   car_id text,
   handle_name text,
-  created_at timestamp with time zone default now()
+  created_at timestamp with time zone default now(),
+  mode text not null default 'join'::text
 );
 alter table public.event_participants add constraint event_participants_pkey PRIMARY KEY (id);
 alter table public.event_participants add constraint event_participants_event_id_car_id_key UNIQUE (event_id, car_id);
+alter table public.event_participants add constraint event_participants_mode_check CHECK ((mode = ANY (ARRAY['join'::text, 'watch'::text])));
 alter table public.event_participants add constraint event_participants_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
 alter table public.event_participants enable row level security;
 
@@ -497,7 +499,8 @@ create table public.events (
   created_at timestamp with time zone default now(),
   event_date_end timestamp with time zone,
   target_car_type character varying(20) not null default 'both'::character varying,
-  prefecture text
+  prefecture text,
+  feed_id text
 );
 alter table public.events add constraint events_pkey PRIMARY KEY (id);
 alter table public.events add constraint check_target_car_type CHECK (((target_car_type)::text = ANY ((ARRAY['both'::character varying, '500'::character varying, '126'::character varying])::text[])));
@@ -562,12 +565,14 @@ create table public.feed_events (
   status text not null default 'active'::text,
   checked_at date,
   created_at timestamp with time zone not null default now(),
-  updated_at timestamp with time zone not null default now()
+  updated_at timestamp with time zone not null default now(),
+  dup_of text,
+  candidate_text text
 );
 alter table public.feed_events add constraint feed_events_pkey PRIMARY KEY (id);
 alter table public.feed_events add constraint feed_events_check CHECK (((row_type = 'pending'::text) OR (start_date IS NOT NULL)));
 alter table public.feed_events add constraint feed_events_row_type_check CHECK ((row_type = ANY (ARRAY['event'::text, 'pending'::text])));
-alter table public.feed_events add constraint feed_events_status_check CHECK ((status = ANY (ARRAY['active'::text, 'cancelled'::text, 'hidden'::text])));
+alter table public.feed_events add constraint feed_events_status_check CHECK ((status = ANY (ARRAY['active'::text, 'cancelled'::text, 'hidden'::text, 'merged'::text])));
 alter table public.feed_events enable row level security;
 
 create table public.fuel_costs (
@@ -812,6 +817,21 @@ alter table public.owner_articles add constraint owner_articles_title_check CHEC
 alter table public.owner_articles add constraint owner_articles_url_check CHECK (((url ~~ 'https://%'::text) AND (char_length(url) <= 1000)));
 alter table public.owner_articles add constraint owner_articles_author_user_id_fkey FOREIGN KEY (author_user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.owner_articles enable row level security;
+
+create table public.owner_notes (
+  id bigint generated always as identity not null,
+  car_id text not null,
+  body text not null,
+  link text,
+  created_at timestamp with time zone not null default now(),
+  seen_at timestamp with time zone
+);
+alter table public.owner_notes add constraint owner_notes_pkey PRIMARY KEY (id);
+alter table public.owner_notes add constraint owner_notes_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 1000)));
+alter table public.owner_notes add constraint owner_notes_link_check CHECK (((link IS NULL) OR ((link ~~ '/%'::text) AND (link !~~ '//%'::text) AND (char_length(link) <= 300))));
+alter table public.owner_notes add constraint owner_notes_car_id_fkey FOREIGN KEY (car_id) REFERENCES cars(document_id) ON DELETE CASCADE;
+alter table public.owner_notes enable row level security;
+comment on table public.owner_notes is '管理人から本人へのひとこと。本人にだけ見える（RLS）。書くのは管理人だけ。';
 
 create table public.owner_tool_amazon_picks (
   tool_id uuid not null,
@@ -1163,6 +1183,7 @@ CREATE INDEX event_member_videos_event_idx ON public.event_member_videos USING b
 CREATE INDEX event_messages_created_idx ON public.event_messages USING btree (created_at);
 CREATE INDEX event_messages_event_idx ON public.event_messages USING btree (event_id, created_at);
 CREATE INDEX idx_event_photos_event_id ON public.event_photos USING btree (event_id);
+CREATE UNIQUE INDEX events_feed_id_key ON public.events USING btree (feed_id) WHERE (feed_id IS NOT NULL);
 CREATE INDEX idx_events_target_car_type ON public.events USING btree (target_car_type);
 CREATE INDEX idx_favorite_spots_favorite_id ON public.favorite_spots USING btree (favorite_id);
 CREATE INDEX idx_favorite_spots_owner ON public.favorite_spots USING btree (owner_document_id);
@@ -1180,6 +1201,7 @@ CREATE INDEX maint_records_tasks_idx ON public.maint_records USING gin (tasks);
 CREATE INDEX idx_news_target_car_type ON public.news USING btree (target_car_type);
 CREATE INDEX owner_articles_car_idx ON public.owner_articles USING btree (car_id, published_on DESC);
 CREATE INDEX owner_articles_new_idx ON public.owner_articles USING btree (created_at DESC) WHERE (NOT is_hidden);
+CREATE INDEX owner_notes_unseen_idx ON public.owner_notes USING btree (car_id) WHERE (seen_at IS NULL);
 CREATE INDEX idx_owner_tool_helpful_car ON public.owner_tool_helpful USING btree (car_id);
 CREATE INDEX idx_owner_tool_users_car ON public.owner_tool_users USING btree (car_id);
 CREATE INDEX idx_owner_tool_users_tool ON public.owner_tool_users USING btree (tool_id);
@@ -1713,6 +1735,93 @@ $function$
 ;
 -- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.join_feed_event(p_feed_id text, p_car_id text, p_mode text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_f      public.feed_events%rowtype;
+  v_today  date := (now() at time zone 'Asia/Tokyo')::date;
+  v_event  text;
+  v_handle text;
+  v_ms     bigint;
+  v_pref   text;
+  v_loc    text;
+begin
+  if auth.uid() is null or not (public.is_admin() or public.owns_car(p_car_id)) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if p_mode is null or p_mode not in ('join', 'watch') then
+    raise exception 'invalid mode' using errcode = '22023';
+  end if;
+
+  select * into v_f from public.feed_events where id = p_feed_id for update;
+  if not found or v_f.row_type <> 'event' or v_f.start_date is null then
+    raise exception 'feed event not available' using errcode = 'P0001';
+  end if;
+  if coalesce(v_f.end_date, v_f.start_date) < v_today then
+    raise exception 'feed event already ended' using errcode = 'P0001';
+  end if;
+  if (p_mode = 'join' and v_f.can_enter is false) or (p_mode = 'watch' and v_f.can_watch is false) then
+    raise exception 'mode not allowed for this event' using errcode = 'P0001';
+  end if;
+
+  if v_f.status = 'merged' then
+    select id into v_event from public.events where id = v_f.dup_of;
+    if v_event is null then
+      raise exception 'feed event not available' using errcode = 'P0001';
+    end if;
+  elsif v_f.status = 'active' then
+    select id into v_event from public.events where feed_id = p_feed_id;
+    if v_event is null then
+      perform pg_advisory_xact_lock(hashtext('join_feed_event_new_id'));
+      v_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+      while exists (select 1 from public.events where id = 'EVT_' || v_ms) loop
+        v_ms := v_ms + 1;
+      end loop;
+      v_event := 'EVT_' || v_ms;
+
+      v_pref := case when v_f.prefecture = '北海道' then '北海道'
+                     else regexp_replace(coalesce(v_f.prefecture, ''), '[都府県]$', '') end;
+      if v_pref = '' or v_pref not in ('北海道','青森','岩手','宮城','秋田','山形','福島','茨城','栃木','群馬','埼玉','千葉',
+          '東京','神奈川','新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重','滋賀','京都','大阪','兵庫',
+          '奈良','和歌山','鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知','福岡','佐賀','長崎','熊本','大分',
+          '宮崎','鹿児島','沖縄') then
+        v_pref := null;
+      end if;
+      v_loc := coalesce(nullif(btrim(v_f.venue), ''), nullif(btrim(v_f.city), ''));
+      if v_pref is not null and (v_loc is null or position(v_pref in v_loc) = 0) then
+        v_loc := btrim(coalesce(v_f.prefecture, v_pref) || ' ' || coalesce(v_loc, ''));
+      end if;
+
+      insert into public.events (id, owner_id, owner_name, event_name, event_date, event_date_end, location, prefecture,
+                                 fee, url, description, notification_sent, target_car_type, feed_id)
+      values (v_event, null, '全国の情報', v_f.name,
+              (v_f.start_date::timestamp) at time zone 'Asia/Tokyo',
+              case when v_f.end_date is not null and v_f.end_date > v_f.start_date
+                   then (v_f.end_date::timestamp + time '23:59') at time zone 'Asia/Tokyo' end,
+              v_loc, v_pref, v_f.fee,
+              coalesce(nullif(btrim(v_f.official_url), ''), nullif(btrim(v_f.source_url), '')),
+              v_f.summary, true, 'both', p_feed_id);
+    end if;
+    update public.feed_events set status = 'merged', dup_of = v_event, updated_at = now() where id = p_feed_id;
+  else
+    raise exception 'feed event not available' using errcode = 'P0001';
+  end if;
+
+  select handle_name into v_handle from public.cars where document_id = p_car_id;
+  insert into public.event_participants (event_id, car_id, handle_name, mode)
+  values (v_event, p_car_id, coalesce(v_handle, 'オーナー'), p_mode)
+  on conflict (event_id, car_id) do update set mode = excluded.mode;
+
+  return v_event;
+end;
+$function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.link_owner_car()
  RETURNS integer
  LANGUAGE plpgsql
@@ -2064,6 +2173,19 @@ begin
 end $function$
 ;
 -- acl: =X/postgres postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.owner_note_seen(p_id bigint)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  update public.owner_notes n set seen_at = now()
+   where n.id = p_id and n.seen_at is null
+     and public.owns_car(n.car_id);
+$function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.owner_tools_guard()
  RETURNS trigger
@@ -2709,6 +2831,15 @@ create policy owner_articles_read on public.owner_articles as permissive for SEL
 create policy owner_articles_update on public.owner_articles as permissive for UPDATE to authenticated
   using ((is_admin() OR (author_user_id = auth.uid())))
   with check ((is_admin() OR (author_user_id = auth.uid())));
+create policy owner_notes_admin_delete on public.owner_notes as permissive for DELETE to authenticated
+  using (is_admin());
+create policy owner_notes_admin_insert on public.owner_notes as permissive for INSERT to authenticated
+  with check (is_admin());
+create policy owner_notes_admin_update on public.owner_notes as permissive for UPDATE to authenticated
+  using (is_admin())
+  with check (is_admin());
+create policy owner_notes_select on public.owner_notes as permissive for SELECT to authenticated
+  using (owns_car(car_id));
 create policy owner_tool_helpful_delete on public.owner_tool_helpful as permissive for DELETE to authenticated
   using ((is_admin() OR owns_car(car_id)));
 create policy owner_tool_helpful_insert on public.owner_tool_helpful as permissive for INSERT to authenticated
