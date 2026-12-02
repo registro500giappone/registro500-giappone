@@ -106,12 +106,24 @@
     body.layout-v2 #colLeft > .rg-card:first-child > div:nth-child(2) { margin-top: 0.75rem !important; }
     body.layout-v2 #colLeft > .rg-card:first-child > div:nth-child(3) { margin-top: 0.15rem !important; }
     body.layout-v2 .rg-owner-row { margin-top: 0.4rem; }
-    body.layout-v2 .rg-hero-sns { margin-top: 0.6rem; }
-    body.layout-v2 .rg-hero-contact { margin-top: 0.7rem; }
-    /* スマホ：上のカードとジャンプの帯のあいだを詰める（カードの下の余白と列の隙間が重なっていた） */
-    @media (max-width: 991.98px) { body.layout-v2 #colLeft > .rg-card:first-child { margin-bottom: 0; } body.layout-v2 #colRight > #jumpNav { margin-top: -1.6rem; } }
-    /* ジャンプは右の列の頭に横一列で固定（左の列に置くと写真の下で画面からはみ出すため・2026-12-02） */
-    body.layout-v2 #jumpNav { order: -1; position: sticky; top: 75px; z-index: 5; background: var(--rg-bg); padding: 10px 0; margin-top: -10px; }
+    /* SNS と「オーナーへメッセージを送る」を1列に（大きなボタンを小さくして、空いた1行にジャンプを置く・2026-12-02 ユーザー指示） */
+    body.layout-v2 .rg-hero-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 0.6rem; }
+    body.layout-v2 .rg-hero-row > .rg-hero-sns { margin-top: 0; }
+    body.layout-v2 #heroContact .btn-contact { width: auto; margin: 0; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; line-height: 1.5; border: 1px solid var(--rg-accent); border-radius: 999px; }
+    /* ジャンプ：高さの足りる PC は左のカードの下（左の列ごと画面に残る）／高さの足りない PC とスマホは右の列の頭に帯で固定（置き場所は JS の placeJump が決める・2026-12-02） */
+    body.layout-v2 #colLeft > #jumpNav { margin-top: 1rem; }
+    body.layout-v2 #colRight > #jumpNav { order: -1; position: sticky; top: 75px; z-index: 5; background: var(--rg-bg); padding: 10px 0; margin-top: -10px; }
+    body.layout-v2.jump-top #colRight > * { scroll-margin-top: 150px; } /* ヘッダー＋帯の下で止める */
+    @media (max-width: 991.98px) {
+      body.layout-v2 #colLeft > .rg-card:first-child { margin-bottom: 0; }
+      body.layout-v2 #colRight > #jumpNav { margin-top: -1.6rem; }
+    }
+    /* 大きい PC：左の列は今の幅（写真の大きさ）のまま固定し、広げた幅は右の列へ。ギャラリーは1枚を大きく */
+    @media (min-width: 1200px) {
+      body.layout-v2 main.rg-container { max-width: 1320px; }
+      body.layout-v2 .rg-detail-grid { grid-template-columns: 464px minmax(0, 1fr); }
+      body.layout-v2 #galleryGrid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+    }
     body.layout-v2 .spec-group { background: var(--rg-surface); border: 1px solid var(--rg-border); border-radius: var(--rg-radius-card); padding: 1.2rem; margin-bottom: 1rem; }
     body.layout-v2 .spec-group-title { display: block; }
     body.layout-v2 .spec-group > .rg-card { border: 0; padding: 0; margin: 0 0 1.1rem; background: transparent !important; }
@@ -580,7 +592,18 @@
       document.body.classList.add('layout-v2');
       // PCでは左を画面に残すので、写真ギャラリーは右（中身の先頭）へ移す
       document.getElementById('colRight').prepend(document.getElementById('gallerySection'));
-      document.getElementById('colRight').prepend(document.getElementById('jumpNav'));
+      // ジャンプの置き場所：PC で左のカードの下に置いて画面の高さに収まればそこ、収まらない PC とスマホは右の列の頭の帯
+      const placeJump = () => {
+        const nav = document.getElementById('jumpNav'), left = document.getElementById('colLeft'), right = document.getElementById('colRight');
+        let top = !window.matchMedia('(min-width: 992px)').matches;
+        if (!top) { left.append(nav); top = left.firstElementChild.getBoundingClientRect().height + nav.offsetHeight + 16 + 107 > window.innerHeight; }
+        if (top) right.prepend(nav);
+        document.body.classList.toggle('jump-top', top);
+      };
+      [0, 800, 2000, 4000].forEach(ms => setTimeout(placeJump, ms));
+      window.addEventListener('resize', () => { clearTimeout(placeJump.t); placeJump.t = setTimeout(placeJump, 200); });
+      // SNS と「オーナーへメッセージを送る」を1列にまとめる
+      { const sns = document.getElementById('heroSns'), row = document.createElement('div'); row.className = 'rg-hero-row'; sns.before(row); row.append(sns, document.getElementById('heroContact')); }
       // 出ていない欄へのジャンプは隠す（欄は非同期で順に出るので、何度か見直す）
       const refreshJump = () => document.querySelectorAll('#jumpNav a').forEach(a => {
         const t = a.dataset.jump.split(',').map(id => document.getElementById(id)).find(el => el && el.offsetParent !== null);
