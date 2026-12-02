@@ -301,6 +301,27 @@
     #rates-heading { margin-bottom: 14px; }
     .section-count { font-size: 0.82rem; font-weight: 600; color: var(--text-sub); margin-left: 2px; }
     .public-list-note { font-size: 0.75rem; color: var(--text-sub); margin: 10px 0 0; }
+    /* 絞り込み（2026-12-02・公開22件で着手）。並びは更新順のまま＝絞るだけで並べ替えはしない。
+       選択肢は実際に公開されている手帳にある値だけを出す（0件になる選択肢を見せない）。 */
+    .public-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+    .public-filter select {
+      font: inherit; font-size: 0.82rem; color: var(--text-main); background: var(--card-bg);
+      border: 1px solid var(--border-soft); border-radius: 8px; padding: 6px 8px; min-height: 36px; max-width: 100%;
+    }
+    .public-filter label.pf-check {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; color: var(--text-main);
+      min-height: 36px; cursor: pointer;
+    }
+    .public-filter .pf-reset {
+      font: inherit; font-size: 0.78rem; color: var(--text-sub); background: none; border: none;
+      text-decoration: underline; cursor: pointer; padding: 6px 4px;
+    }
+    .public-list-filtered-empty { padding: 20px 16px; font-size: 0.85rem; color: var(--text-sub); text-align: center; margin: 0; }
+    .public-more {
+      display: block; width: 100%; margin: 12px 0 0; padding: 10px; min-height: 44px;
+      font: inherit; font-size: 0.85rem; color: var(--text-main); background: var(--card-bg);
+      border: 1px solid var(--border-soft); border-radius: var(--radius-lg); cursor: pointer;
+    }
     .rates-note { font-size: 0.78rem; color: var(--text-sub); margin: -12px 0 20px; line-height: 1.7; }
 
     /* 判定条件の開示。普段は1行に見えるよう控えめにする（達成ゲーム化を避けるため） */
@@ -399,7 +420,9 @@
     <div id="public-list-section" class="public-list-section" style="display:none;">
       <div class="section-title"><span class="icon">📖</span> 公開中の手帳<span id="public-count" class="section-count"></span></div>
       <p class="public-list-lead">オーナーが公開設定にした車載手帳です。タップすると、その車の車両ページで装備・メモ・経験談を見られます。</p>
+      <div id="public-filter" class="public-filter" style="display:none;"></div>
       <div id="public-list" class="public-list"></div>
+      <button type="button" id="public-more" class="public-more" style="display:none;"></button>
       <p id="public-list-note" class="public-list-note" style="display:none;"></p>
     </div>
 
@@ -729,8 +752,13 @@
   // 一覧に出せるのは is_public=true の手帳だけ（RLSの公開SELECTポリシーが効いているので
   // 匿名でもこのクエリで返るのは公開分のみ）。並びは更新順で固定＝点数で並べ替えると
   // 序列表になってしまい、「互いの装備を見て気付く」という目的から外れるため。
-  // 一度に読む上限。超えた分は注記で件数だけ伝える（ページングは公開件数が増えてから）
+  // 読み込む上限。RPC 側で 100 に頭打ちされる（equipment_public_list の least(...,100)）。
+  // 2026-12-02 に絞り込み・ページングを入れたので、表示は PUBLIC_PAGE_SIZE ずつにして
+  // 読み込みは上限いっぱいまで取る（絞り込みは読み込んだ分の中で行う）。
+  // フォールバック経路は全員ぶんの装備行を引くため 1000 行上限に当たる＝従来の 24 のまま。
+  const PUBLIC_FETCH_LIMIT = 100;
   const PUBLIC_LIST_LIMIT = 24;
+  const PUBLIC_PAGE_SIZE = 24;
   let publicTotalCount = null;   // 公開手帳の総数（上限を無視した実数）
   let publicLinkedCount = null;  // うち車両ページに紐付いていて一覧に出せるもの（RPC経由のときだけ判る）
   let publicFetchedCount = 0;    // 実際に取得できた行数（フォールバック時の未表示件数の算出に使う）
@@ -743,7 +771,7 @@
   //  ② ①の関数がまだ適用されていない環境向けのフォールバック（従来のクライアント集計）。
   //     フロントを先にデプロイしてもこちらで動くので、migration適用まで一覧は壊れない。
   async function loadPublicRecords() {
-    const rpc = await supabaseClient.rpc('equipment_public_list', { p_limit: PUBLIC_LIST_LIMIT });
+    const rpc = await supabaseClient.rpc('equipment_public_list', { p_limit: PUBLIC_FETCH_LIMIT });
     if (!rpc.error) {
       const rows = rpc.data || [];
       publicTotalCount = rows.length ? Number(rows[0].total_public) : 0;
@@ -924,7 +952,7 @@
     if (publicLinkedCount != null) {
       // RPC経路＝一覧に出せる総数（total_linked）が判るので、差をそのまま使える
       if (publicLinkedCount > list.length) {
-        notes.push(`公開されている手帳は全${publicTotalCount}件です。更新が新しい順に${list.length}件を表示しています。`);
+        notes.push(`公開されている手帳は全${publicTotalCount}件です。この一覧には更新が新しい順に${list.length}件まで出しています。`);
       }
       hiddenNoVehicle = publicTotalCount - publicLinkedCount;
     } else {
@@ -942,7 +970,133 @@
     noteEl.textContent = notes.join(' ');
     noteEl.style.display = notes.length ? 'block' : 'none';
 
-    host.innerHTML = list.map(r => {
+    publicAll = list;
+    buildPublicFilter(list);
+    renderPublicPage();
+  }
+
+  // ===== 絞り込み・ページング（2026-12-02） =====
+  // 並びは更新順のまま（序列に見せない方針を崩さない）。絞るのは読み込み済みの分の中だけ。
+  const PREF_ORDER = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県',
+    '埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県',
+    '静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県',
+    '岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県',
+    '大分県','宮崎県','鹿児島県','沖縄県'];
+  // cars.prefecture は自由記入で「横浜市神奈川区」のような値もある（2026-12-02 実測）。
+  // 絞り込みの選択肢は都道府県にそろえる（表示する行の文字はそのまま＝本人の書いたとおり）。
+  const CITY_PREF = { '札幌':'北海道','仙台':'宮城県','さいたま':'埼玉県','千葉市':'千葉県','横浜':'神奈川県',
+    '川崎':'神奈川県','相模原':'神奈川県','新潟市':'新潟県','静岡市':'静岡県','浜松':'静岡県','名古屋':'愛知県',
+    '京都市':'京都府','大阪市':'大阪府','堺':'大阪府','神戸':'兵庫県','岡山市':'岡山県','広島市':'広島県',
+    '北九州':'福岡県','福岡市':'福岡県','熊本市':'熊本県' };
+  function normPref(v) {
+    const s = (v || '').trim();
+    if (!s) return '';
+    const hit = PREF_ORDER.find(p => s.startsWith(p) || s.startsWith(p.replace(/[都府県]$/, '')));
+    if (hit) return hit;
+    const city = Object.keys(CITY_PREF).find(c => s.startsWith(c));
+    return city ? CITY_PREF[city] : '';
+  }
+  // 絞り込み欄を出すのは、ある程度の件数が並んでから（数件なら見渡せば足りる）
+  const FILTER_MIN_ROWS = 10;
+  let publicAll = [];
+  let publicShown = PUBLIC_PAGE_SIZE;
+  const publicFilter = { type: '', pref: '', maestro: false };
+
+  function buildPublicFilter(list) {
+    const box = document.getElementById('public-filter');
+    const types = [...new Set(list.map(r => r.carType === '126' ? '126' : '500'))];
+    const prefs = [...new Set(list.map(r => normPref(r.prefecture)).filter(Boolean))]
+      .sort((a, b) => {
+        const ia = PREF_ORDER.indexOf(a), ib = PREF_ORDER.indexOf(b);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      });
+    const maestroCount = list.filter(r => r.isMaestro).length;
+
+    const parts = [];
+    // 選んでも何も変わらない選択肢は出さない（値が1種類しかない欄は出さない）
+    if (types.length > 1) {
+      parts.push(`<select id="pf-type" aria-label="車種で絞り込む">
+        <option value="">すべての車種</option>
+        ${types.sort().map(t => `<option value="${t}">FIAT ${t}</option>`).join('')}
+      </select>`);
+    }
+    if (prefs.length > 1) {
+      parts.push(`<select id="pf-pref" aria-label="都道府県で絞り込む">
+        <option value="">すべての地域</option>
+        ${prefs.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}
+      </select>`);
+    }
+    if (maestroCount > 0 && maestroCount < list.length) {
+      parts.push('<label class="pf-check"><input type="checkbox" id="pf-maestro">車載マエストロだけ</label>');
+    }
+
+    if (list.length < FILTER_MIN_ROWS || !parts.length) {
+      box.style.display = 'none';
+      box.innerHTML = '';
+      return;
+    }
+    parts.push('<button type="button" class="pf-reset" id="pf-reset" style="display:none;">解除</button>');
+    box.innerHTML = parts.join('');
+    box.style.display = 'flex';
+
+    const onChange = () => {
+      const t = document.getElementById('pf-type');
+      const p = document.getElementById('pf-pref');
+      const m = document.getElementById('pf-maestro');
+      publicFilter.type = t ? t.value : '';
+      publicFilter.pref = p ? p.value : '';
+      publicFilter.maestro = m ? m.checked : false;
+      publicShown = PUBLIC_PAGE_SIZE;
+      renderPublicPage();
+      if (typeof gtag === 'function') {
+        gtag('event', 'equipment_filter', {
+          car_type: publicFilter.type || 'all', pref: publicFilter.pref || 'all', maestro: publicFilter.maestro
+        });
+      }
+    };
+    box.querySelectorAll('select, input').forEach(el => el.addEventListener('change', onChange));
+    document.getElementById('pf-reset').addEventListener('click', () => {
+      box.querySelectorAll('select').forEach(el => { el.value = ''; });
+      box.querySelectorAll('input[type=checkbox]').forEach(el => { el.checked = false; });
+      onChange();
+    });
+  }
+
+  function filteredPublic() {
+    return publicAll.filter(r =>
+      (!publicFilter.type || (r.carType === '126' ? '126' : '500') === publicFilter.type) &&
+      (!publicFilter.pref || normPref(r.prefecture) === publicFilter.pref) &&
+      (!publicFilter.maestro || r.isMaestro));
+  }
+
+  function renderPublicPage() {
+    const host = document.getElementById('public-list');
+    const countEl = document.getElementById('public-count');
+    const moreBtn = document.getElementById('public-more');
+    const resetBtn = document.getElementById('pf-reset');
+    const active = !!(publicFilter.type || publicFilter.pref || publicFilter.maestro);
+    if (resetBtn) resetBtn.style.display = active ? 'inline-block' : 'none';
+
+    const rows = filteredPublic();
+    countEl.textContent = active ? `（${rows.length}件／${publicAll.length}件中）` : `（${publicAll.length}件）`;
+
+    if (!rows.length) {
+      host.innerHTML = '<p class="public-list-filtered-empty">この条件に当てはまる手帳はまだありません。</p>';
+      moreBtn.style.display = 'none';
+      return;
+    }
+
+    const page = rows.slice(0, publicShown);
+    const rest = rows.length - page.length;
+    if (rest > 0) {
+      moreBtn.textContent = `もっと見る（残り${rest}件）`;
+      moreBtn.style.display = 'block';
+      moreBtn.onclick = () => { publicShown += PUBLIC_PAGE_SIZE; renderPublicPage(); };
+    } else {
+      moreBtn.style.display = 'none';
+    }
+
+    host.innerHTML = page.map(r => {
       const carLabel = r.carType === '126' ? 'FIAT 126' : 'FIAT 500';
       const sub = [r.modelDisplay || carLabel, r.year ? `${r.year}年` : '', r.prefecture || '']
         .filter(Boolean).join('・');
