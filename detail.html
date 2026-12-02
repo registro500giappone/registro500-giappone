@@ -111,8 +111,7 @@
     @media (min-width: 992px) {
       body.layout-v2 #colLeft { position: sticky; top: 91px; max-height: calc(100vh - 107px); overflow-y: auto; scrollbar-width: none; }
       body.layout-v2 #colLeft::-webkit-scrollbar { display: none; }
-      /* 左に残す分を画面に収める（高さ800px級でもジャンプまで見える）＝メイン写真だけ 4:3 */
-      body.layout-v2 .rg-photo-square { padding-top: 75%; }
+      /* メイン写真は旧と同じ正方形（2026-12-02 ユーザー指示＝4:3 にすると見切れる） */
     }
     @media (min-width: 992px) { .rg-detail-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
     .rg-loading { text-align: center; padding: 3rem 0; }
@@ -445,7 +444,7 @@
           <!-- ページ内ジャンプ（新しい並び ?layout-preview のときだけ出す・2026-10-29） -->
           <nav id="jumpNav" class="rg-jump" aria-label="このページの中">
             <a href="#specGroup" data-jump="specGroup">スペック</a>
-            <a href="#highlightsSection" data-jump="highlightsSection,acquisitionSection">物語</a>
+            <a href="#highlightsSection" data-jump="highlightsSection,acquisitionSection">この1台</a>
             <a href="#episodesSection" data-jump="episodesSection">歩み</a>
             <a href="#equipmentSection" data-jump="equipmentSection">車載手帳</a>
             <a href="#fuelSection" data-jump="fuelSection">給油</a>
@@ -487,7 +486,7 @@
               <p class="standing-note">数が多いほど良い、という意味ではありません。自由記入のため答えが揃わない項目（オイルの銘柄など）はここに出していません。</p>
             </details>
           </section>
-          <section class="rg-card" id="highlightsSection" style="display:none;"><h2 class="rg-section-title" id="highlightsTitle" data-field="highlights">こだわり</h2><p id="val_Highlights" style="white-space:pre-wrap;"></p></section>
+          <section class="rg-card" id="highlightsSection" style="display:none;"><h2 class="rg-section-title" id="highlightsTitle" data-field="highlights">この1台のこと</h2><p id="val_Highlights" style="white-space:pre-wrap;"></p></section>
           <section class="rg-card" id="episodesSection" style="display:none;">
             <h2 class="rg-section-title">この1台の歩み</h2>
             <div id="episodesList"></div>
@@ -1473,7 +1472,7 @@
     // ＝あちらに列を足したらここにも足す（漏れると「その他」になる）
     const HISTORY_FIELD_LABELS = [
       { test: c => c.indexOf('photo_') === 0, label: '写真' },
-      { test: c => c === 'highlights', label: 'こだわり' },
+      { test: c => c === 'highlights', label: 'この1台のこと' },
       { test: c => ['instagram', 'facebook', 'x_twitter', 'youtube', 'threads', 'minkara', 'blog_or_website'].indexOf(c) !== -1, label: 'SNS' },
       { test: c => c.indexOf('tire_') === 0, label: 'タイヤ' },
       { test: c => c === 'wheel' || c.indexOf('rim_') === 0, label: 'ホイール' },
@@ -1503,7 +1502,7 @@
       { test: c => c === 'prefecture', label: '地域' }
     ];
 
-    // last_update_fields（カンマ区切りの列名）から「（写真・こだわり）」のような添え書きを作る。
+    // last_update_fields（カンマ区切りの列名）から「（写真・この1台のこと）」のような添え書きを作る。
     // 対応表に無い列は「その他」にまとめる（黙って消すと「何を更新したのか分からない」行になる）。
     // 3語を超えたら「ほか」で締める
     // 1種類だけの更新は「写真を更新しました」のように言い切る（2026-10-29）

@@ -5,11 +5,11 @@
   const esc = RG.esc;
   const DAY_MS = 24 * 60 * 60 * 1000;
 
-  // detail.html の「この1台の歩み」と同じ対応表。更新された列から「（写真・こだわり）」を作る。
+  // detail.html の「この1台の歩み」と同じ対応表。更新された列から「（写真・この1台のこと）」を作る。
   // 対応表に無い列は出さない＝最大3語まで
   const FIELD_LABELS = [
     { test: c => c.indexOf('photo_') === 0, label: '写真' },
-    { test: c => c === 'highlights', label: 'こだわり' },
+    { test: c => c === 'highlights', label: 'この1台のこと' },
     { test: c => c.indexOf('tire_') === 0, label: 'タイヤ' },
     { test: c => c === 'carburetor_name', label: 'キャブレター' },
     { test: c => c === 'engine_cc', label: '排気量' },
