@@ -57,6 +57,9 @@ MEASUREMENT_ID = "G-27SHHC4JYH"  # 正本＝reference_ga4_property。他のIDが
 LEAK = re.compile(r"registro\d*-notes|MEMORY(?:_[\w-]+)?\.md|growth-strategy|plate-ledger")
 LEAK_EXT = (".html", ".js", ".json", ".css", ".xml", ".txt", ".webmanifest")
 LEAK_SKIP_DIRS = {".git", ".github", ".claude", "py", "node_modules", "functions"}
+# ⑦ 公開ファイルに1件でもあれば NG の語（2026-12-03 追加＝機械の番人）。「図鑑」はサイトのどこにも使わない（壁紙の節）。
+#    ほかの語（台帳・登録簿・UCM など）は文脈で正しい使い方がありうるので数えるだけ＝検査には足さない。
+BAN_WORDS = ["図鑑"]
 # ③④ は「増えていないか」を見る天井。減ったら下の数字を下げる（下げ忘れは注意で出す）。
 #    共通部品（rg-util.js の RG.esc・管理人アドレスの1か所化）へ寄せるほど減る＝増えるのは逆行。
 ESC_DEF = re.compile(r"function\s+esc(?:ape|apeHtml)?\s*\(|(?:const|let|var)\s+esc(?:ape|apeHtml)?\s*=(?!\s*RG\.esc\b)")
@@ -246,6 +249,9 @@ def main():
         if hit:
             line = t[:t.index(hit)].count("\n") + 1
             ng.append((f"{rel}:{line}", f"開発メモの名前「{hit}」＝公開ファイルに書かない（コメントでも View Source で読まれる）"))
+        for w in BAN_WORDS:
+            if w in t:
+                ng.append((f"{rel}:{t[:t.index(w)].count(chr(10)) + 1}", f"「{w}」はサイトのどこにも使わない語"))
         # ⑤ 公開キーの食い違い／⑥ supabase-js の SRI
         if key:
             for k in bad_keys(t, key):
