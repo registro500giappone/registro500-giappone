@@ -297,6 +297,8 @@ def main():
         ext = os.path.splitext(rel)[1]
         if ext in (".html", ".js"):
             vis = strip_comments(t, ext)
+            if rel.startswith("engine-simulator/") and not os.path.basename(rel).startswith("test_") and "札" in vis:
+                ng.append((f"{rel}:{vis[:vis.index('札')].count(chr(10)) + 1}", "エンジン・駆動系の改造パッケージは「札」ではなく「カード」と書く（コメントは対象外）"))
             for w in SCREEN_BAN_WORDS:
                 if w in vis:
                     ng.append((f"{rel}:{vis[:vis.index(w)].count(chr(10)) + 1}", f"画面に出る文言に「{w}」は使わない（コメント・JSON の note は対象外）"))
