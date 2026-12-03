@@ -66,6 +66,7 @@ SCREEN_BAN_WORDS = ["台帳"]
 BAN_IN_DIR = [("126/", re.compile(r"イタリア(?:仕様|製)"))]
 # ⑦-4 作ってはいけないフォルダ（壁紙は screensaver/ を作らない）
 BAN_DIRS = ["screensaver"]
+OG_THIN = re.compile(r"og:image[\"'][^>]*logo_horizontal(?:126)?\.png", re.I)
 TW_CARD = re.compile(r"<meta[^>]*name=[\"']twitter:card[\"'][^>]*>", re.I)
 
 
@@ -241,6 +242,8 @@ def selftest():
         ("twitter:card が無いと拾う", card_not_large('<meta property="og:image" content="x">'), True),
         ("twitter:card large は通る", card_not_large('<meta property="og:image" content="x"><meta name="twitter:card" content="summary_large_image">'), False),
         ("og:image 無しは見ない", card_not_large("<p>x</p>"), False),
+        ("og:image の細長いロゴを拾う", bool(OG_THIN.search('<meta property="og:image" content="https://x/logo_horizontal.png">')), True),
+        ("og:image の 1200×630 版は通る", bool(OG_THIN.search('<meta property="og:image" content="https://x/logo_horizontal_1200.png">')), False),
         ("SRI ありは通る", len(sri_missing('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0" integrity="sha384-x" crossorigin="anonymous"></script>')), 0),
     ]
     for name, got, want in cases:
@@ -303,6 +306,8 @@ def main():
                 ng.append((f"{rel}:{t[:m.start()].count(chr(10)) + 1}", f"{d} 配下で「{m.group(0)}」は使わない"))
         if rel.endswith(".html") and card_not_large(t):
             ng.append((rel, "og:image があるのに twitter:card が summary_large_image でない"))
+        if rel.endswith(".html") and OG_THIN.search(t):
+            ng.append((rel, "og:image に細長い帯のロゴ（logo_horizontal.png＝1200×231）は使わない。1200×630 の絵を指す"))
         # ⑤ 公開キーの食い違い／⑥ supabase-js の SRI
         if key:
             for k in bad_keys(t, key):
