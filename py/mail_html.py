@@ -17,6 +17,10 @@
 Gmail は <style> を落とすことがあるので、スタイルはすべてタグに直接書く。
 ⚠️ Cloudflare Functions 用の JS 版が functions/_lib/mail_html.js にある（登録のお礼・工具の新着通知）。
    決まりや配色を変えたら両方を直す（2026-11-10 にバイト単位で同じ出力を確認済み）。
+メールの体裁（外枠・ロゴ・カード）を直すときは3か所をそろえる:
+  py/mail_html.py / functions/_lib/mail_html.js（お礼・工具の通知）/ supabase/functions/send-auth-email（ログインの確認コード）
+体裁の禁止事項: 写真は入れない・件名の題字は入れない（二重になる）・イベントは日時だけ・管理者宛てに「様」を付けない・
+  トップの帯の行は種類を問わず /activity へ。
 """
 import html
 import re
