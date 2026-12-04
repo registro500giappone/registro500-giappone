@@ -32,6 +32,16 @@ GAS の main.gs sendDailyDigest() からの移植。挙動は1:1で揃えてあ�
 宛先＝手放していない車の持ち主。mail_subscriptions（list=owner_digest）で配信を止めた人は除き、
 1人ずつ配信停止リンクを付けて送る（2026-11-04〜。それまでは BCC 一括）。
 
+注意（配信の組み立て）：
+  - 本文は固定の並びで束ねる＝新着の車→イベント→ストーリー→…→お知らせ（news は常に最下部）。単発の告知を目立たせたいときは、
+    送信直前に未通知の新着が残っていないか DB で確認して、束ね要素ゼロの状態を作ってから送る。
+  - news.date は「サイトに出す日」で配信条件とは独立（news.html は date <= 今日 で絞る・既定は CURRENT_DATE）。
+    前日に仕込むときは date を公開日へ先付けする。NULL なら「メールのみでサイトに残さない」。
+  - 起動は daily-digest.yml の schedule だが、実測は常に遅れる（直近8回で18〜28分・一度は3時間32分）。
+    「6:20 に配信」は設計値であって実測値ではない＝時刻を根拠に段取りを組むときは gh run list で実際の発火を見る。
+  - 配信対象がすべてゼロの日は送信しない。「お知らせ」1行だけでも配信は成立する。
+  - 送信前に同送内容・並び順・件名の接頭辞を管理人に示して合意を取る（取り返しのつかない外向きの操作）。
+
 送信に1通も成功しなかった場合はフラグを更新せず、次回実行で再送する。
 一部chunkだけ失敗した場合はフラグを立てる（同一メールの重複送信を避けるため）。
 
@@ -53,7 +63,7 @@ from datetime import datetime, timedelta, timezone
 # 設定（py/.env 優先・無ければ環境変数）・Supabase REST・Brevo は py/common.py に寄せた（2026-09-30）。
 # 差出人などの定数は main.gs と同一の値を common.py が持つ。
 from mail_html import text_to_html as _mail_html
-from common import (cfg, require, supa_key, sb_select, sb_patch, sb_rpc, sb_upsert, brevo_send, supa_url, _request,
+from common import (cfg, require, supa_key, sb_select, sb_patch, sb_rpc, sb_upsert, brevo_send, supa_url, _request, jst_date,
                     SENDER_EMAIL, SENDER_NAME, REPLY_TO_EMAIL, ADMIN_EMAIL, SITE)
 
 CHUNK_SIZE = 90          # 1回の呼び出しで送る人数（main.gs の BCC 上限の値を引き継ぐ・messageVersions の上限は2000人）
@@ -303,7 +313,7 @@ def main():
         event_slugs = {}
     new_events = []
     for e in events_raw:
-        d = datetime.strptime(str(e["event_date"])[:10], "%Y-%m-%d")
+        d = jst_date(e["event_date"])   # 先頭10文字は UTC の日付＝前日になる
         slug = event_slugs.get(e["id"])
         new_events.append({"name": e["event_name"],
                            "date": f"{d.year}年{d.month}月{d.day}日（{'月火水木金土日'[d.weekday()]}）",

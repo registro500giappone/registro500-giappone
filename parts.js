@@ -1,5 +1,17 @@
 // parts.js - 8店舗パーツ価格比較ツール
 
+// 外から画像を読めないホストの一覧（訪問者のブラウザからは確認画面で止められる）。
+// ここに載せたホストの画像は読みに行かず、静かな代替表示にする。先方が直したら空にするだけで元に戻る。
+const NO_HOTLINK_HOSTS = ['webshop.fiat500126.com'];
+function isNoHotlinkImage(url) {
+    if (!url) return false;
+    try {
+        const raw = String(url).trim();
+        const host = raw.startsWith('http') ? new URL(raw).hostname : 'webshop.fiat500126.com'; // 相対パスは既定の店ホスト扱い（createPartCard と同じ）
+        return NO_HOTLINK_HOSTS.includes(host.toLowerCase());
+    } catch (e) { return false; }
+}
+
 // --- 同義語グループ（日本語・英語・イタリア語） ---
 // どの言語で検索しても、同じグループの全言語で検索される
 const synonymGroups = [
@@ -721,6 +733,8 @@ function createPartCard(part) {
         finalImageUrl = baseUrl + cleanPath;
     }
 
+    const noHotlink = !isInvalid && isNoHotlinkImage(finalImageUrl);
+
     // 価格計算（税抜き統一）
     const rawPrice = parseFloat(part.price_euro);
     let priceExVat = 0;
@@ -750,12 +764,14 @@ function createPartCard(part) {
     div.innerHTML = `
         <a href="${part.page_url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; flex-grow:1;">
             <div class="part-img-wrap">
-                <img src="${finalImageUrl}"
+                ${noHotlink
+                    ? `<div class="part-img-quiet">画像はショップのページで</div>`
+                    : `<img src="${finalImageUrl}"
                      class="part-img"
                      alt="img"
                      referrerpolicy="no-referrer"
                      loading="lazy"
-                     onerror="this.onerror=null; this.src='https://placehold.co/400x300/f3f4f6/9ca3af?text=No+Image';">
+                     onerror="this.onerror=null; this.src='https://placehold.co/400x300/f3f4f6/9ca3af?text=No+Image';">`}
             </div>
             <div class="part-body">
                 <div class="part-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
@@ -872,9 +888,11 @@ function renderCompareList() {
             const itemDiv = document.createElement('div');
             itemDiv.className = 'compare-item';
             itemDiv.innerHTML = `
-                <img src="${item.imageUrl || 'https://placehold.co/50x50/f3f4f6/9ca3af?text=No'}"
+                ${isNoHotlinkImage(item.imageUrl)
+                    ? `<div class="compare-item-thumb compare-item-thumb-quiet"></div>`
+                    : `<img src="${item.imageUrl || 'https://placehold.co/50x50/f3f4f6/9ca3af?text=No'}"
                      class="compare-item-thumb"
-                     onerror="this.src='https://placehold.co/50x50/f3f4f6/9ca3af?text=No'">
+                     onerror="this.src='https://placehold.co/50x50/f3f4f6/9ca3af?text=No'">`}
                 <div class="compare-item-info">
                     <div class="compare-item-name">${item.name}</div>
                     <div class="compare-item-price">€${(item.priceExVat || 0).toFixed(2)} ≒ ¥${Math.round((item.priceExVat || 0) * currentRate).toLocaleString()}</div>
@@ -1079,9 +1097,11 @@ function renderModalCompareList() {
             const itemDiv = document.createElement('div');
             itemDiv.className = 'compare-item';
             itemDiv.innerHTML = `
-                <img src="${item.imageUrl || 'https://placehold.co/50x50/f3f4f6/9ca3af?text=No'}"
+                ${isNoHotlinkImage(item.imageUrl)
+                    ? `<div class="compare-item-thumb compare-item-thumb-quiet"></div>`
+                    : `<img src="${item.imageUrl || 'https://placehold.co/50x50/f3f4f6/9ca3af?text=No'}"
                      class="compare-item-thumb"
-                     onerror="this.src='https://placehold.co/50x50/f3f4f6/9ca3af?text=No'">
+                     onerror="this.src='https://placehold.co/50x50/f3f4f6/9ca3af?text=No'">`}
                 <div class="compare-item-info">
                     <div class="compare-item-name">${item.name}</div>
                     <div class="compare-item-price">€${(item.priceExVat || 0).toFixed(2)} ≒ ¥${Math.round((item.priceExVat || 0) * currentRate).toLocaleString()}</div>

@@ -243,7 +243,7 @@ def fmt_date(start, end) -> str:
     return out
 
 
-def render(ev, slug, start, end) -> str:
+def render(ev, slug, start, end, noindex=False) -> str:
     e = lambda s: html.escape(str(s or ""), quote=True)
     url = f"{SITE_BASE}/event/{slug}/"
     name = ev.get("event_name") or "イベント"
@@ -304,14 +304,19 @@ def render(ev, slug, start, end) -> str:
         link_html = (f'    <a class="btn btn-ext" href="{e(ev.get("url"))}" target="_blank" '
                      f'rel="noopener nofollow">詳しい情報を見る</a>\n'
                      f'    <p class="ext-host">{e(host)}</p>')
-    jsonld = json.dumps(build_jsonld(ev, start, end, url), ensure_ascii=False, indent=2)
+    # Google の Event リッチリザルトは location が必須（無いと Search Console が「重大な問題」を出す）。
+    # 会場未発表のイベントに推測の会場は書けないので、会場が決まるまでは構造化データ自体を出さない
+    ld = build_jsonld(ev, start, end, url)
+    jsonld_block = ("" if "location" not in ld else
+                    '<script type="application/ld+json">\n'
+                    + json.dumps(ld, ensure_ascii=False, indent=2) + "\n</script>")
 
     return f"""<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-{'<meta name="robots" content="noindex, nofollow">' if NOINDEX else ''}
+{'<meta name="robots" content="noindex, nofollow">' if NOINDEX else ('<meta name="robots" content="noindex">' if noindex else '')}
 <link rel="canonical" href="{url}">
 <title>{e(name)} | Registro500</title>
 <meta name="description" content="{e(desc_meta)}">
@@ -332,9 +337,7 @@ def render(ev, slug, start, end) -> str:
   gtag('js', new Date());
   gtag('config', 'G-27SHHC4JYH');
 </script>
-<script type="application/ld+json">
-{jsonld}
-</script>
+{jsonld_block}
 <style>
   :root {{ --bg-main:#f5f0e6; --card-bg:#fffefb; --accent:#1f5c3d; --text-main:#2e2a24; --sub:#7a705f; --line:#d6c9b0; --nav:#1A1A18; }}
   @media (prefers-color-scheme: dark) {{
@@ -794,7 +797,7 @@ def render_review(live, counts) -> str:
         for ev, slug, start in items:
             n = counts.get(ev["id"], 0)
             # 一覧に細かい住所は出さない（それは個別ページの仕事）。県名が無い登録だけ先頭行を短く。
-            loc = find_prefecture(ev.get("location")) or (ev.get("location") or "").splitlines()[0][:14]
+            loc = find_prefecture(ev.get("location")) or ((ev.get("location") or "").splitlines() or [""])[0][:14]
             out.append(
                 f'<tr><td class="d">{start:%Y/%m/%d}（{"月火水木金土日"[start.weekday()]}）'
                 f'{f"<br><small>{start:%H:%M}〜</small>" if has_time(start) else ""}</td>'
@@ -871,6 +874,15 @@ def render_review(live, counts) -> str:
 """
 
 
+# 全国の催しから自動で格上げした行（events.feed_id あり）は、表明がこの人数になるまで検索に出さない
+FEED_INDEX_MIN = 3
+
+
+def is_hidden_from_search(ev, counts):
+    """feed_id の無い行は常に False（出力を変えない）。"""
+    return bool(ev.get("feed_id")) and counts.get(ev["id"], 0) < FEED_INDEX_MIN
+
+
 def render_sitemap(live):
     """個別ページ全件の sitemap を組み立てる。
 
@@ -901,10 +913,14 @@ def render_sitemap(live):
 
 def main():
     supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
-    events = (supabase.table("events")
-              .select("id,event_name,event_date,event_date_end,location,fee,url,"
-                      "description,target_car_type,owner_name,created_at")
-              .order("event_date").execute().data or [])
+    cols = ("id,event_name,event_date,event_date_end,location,fee,url,"
+            "description,target_car_type,owner_name,created_at")
+    try:
+        events = supabase.table("events").select(cols + ",feed_id").order("event_date").execute().data or []
+    except Exception:
+        # feed_id 列がまだ無い（migration 適用前）ときは、従来どおりの列だけで読む
+        events = supabase.table("events").select(cols).order("event_date").execute().data or []
+    counts = fetch_participant_counts(supabase)
 
     slug_map = {}
     if os.path.exists(SLUG_MAP_PATH):
@@ -922,9 +938,11 @@ def main():
         out_dir = os.path.join(OUT_DIR, slug)
         os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(render(ev, slug, start, to_jst(ev.get("event_date_end"))))
+            f.write(render(ev, slug, start, to_jst(ev.get("event_date_end")),
+                           noindex=is_hidden_from_search(ev, counts)))
         written += 1
-        live.append((ev, slug, start))
+        if not is_hidden_from_search(ev, counts):
+            live.append((ev, slug, start))
 
     # 手で event-slugs.json のslugを直したときや、イベントがDBから消えたときに
     # 古いフォルダが残り続けると、消したはずのURLが生き続けてしまう。毎回掃除する。
@@ -941,7 +959,7 @@ def main():
         f.write("\n")
 
     with open(REVIEW_PATH, "w", encoding="utf-8", newline="\n") as f:
-        f.write(render_review(live, fetch_participant_counts(supabase)))
+        f.write(render_review(live, counts))
 
     with open(SITEMAP_PATH, "w", encoding="utf-8", newline="\n") as f:
         f.write(render_sitemap(live))

@@ -24,6 +24,7 @@
   <script src="/rg-util.js"></script>
   <!-- 左下「一つ前に戻る」（ホーム画面起動時のみ）／右下「先頭へ」の浮かぶボタン -->
   <script src="fab-nav.js" defer></script>
+  <script src="/owner-notes.js" defer></script>
   <!-- 車載マエストロの判定基準とシール意匠の正本（equipment-edit.html / equipment.html と共有） -->
   <script src="equipment-maestro.js"></script>
   <!-- 「この車の立ち位置」の集計で使う正規化関数（stats.html と共有） -->
@@ -79,7 +80,7 @@
     /* レイアウト */
     .rg-container { max-width: 1140px; margin: 0 auto; padding: 0 1rem; }
     .rg-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
-    /* ── 新しい並び（?layout-preview のときだけ＝body.layout-v2・2026-10-29 ユーザー承認の段B・段C） ──
+    /* ── 新しい並び（body.layout-v2・2026-12-02 から常時・2026-10-29 ユーザー承認の段B・段C） ──
        物語→歩み→手帳→スペックの順。スペック4枚は1枚にまとめる。PCは左（写真・名前・連絡・ジャンプ）を画面に残す。 */
     .rg-jump, .spec-group-title { display: none; }
     body.layout-v2 #colRight { display: flex; flex-direction: column; }
@@ -95,11 +96,38 @@
     body.layout-v2 #acquisitionSection { order: 8; }
     body.layout-v2 #paintSection { order: 9; }
     body.layout-v2 #shareSection { order: 10; }
-    body.layout-v2 #colRight > * { scroll-margin-top: 88px; }
+    body.layout-v2 #colRight > * { scroll-margin-top: 65px; }
+    /* このページだけヘッダーの帯を細く（75px→52px・2026-12-02 ユーザー指示＝画面の高さを取りすぎていた） */
+    body.layout-v2 { padding-top: 62px; }
+    body.layout-v2 .rg-header-bar { height: 52px; }
+    body.layout-v2 .rg-header-logo img { height: 22px; }
     body.layout-v2 .rg-jump { display: flex; flex-wrap: nowrap; gap: 6px; margin: 0; overflow-x: auto; scrollbar-width: none; }
     body.layout-v2 .rg-jump a { flex: none; }
     body.layout-v2 .rg-jump a { font-size: 0.82rem; font-weight: 600; padding: 6px 13px; border-radius: 999px; background: var(--rg-accent-soft); color: var(--rg-accent); text-decoration: none; }
     body.layout-v2 .rg-jump a[hidden] { display: none; }
+    /* 写真の下（型式・年式と名前・ハンドルネーム・SNS）の行間を詰める（2026-12-02 ユーザー指示＝縦に間延びしていた） */
+    body.layout-v2 #colLeft > .rg-card:first-child > div { line-height: 1.35; }
+    body.layout-v2 #colLeft > .rg-card:first-child > div:nth-child(2) { margin-top: 0.75rem !important; }
+    body.layout-v2 #colLeft > .rg-card:first-child > div:nth-child(3) { margin-top: 0.15rem !important; }
+    body.layout-v2 .rg-owner-row { margin-top: 0.4rem; }
+    /* SNS と「オーナーへメッセージを送る」を1列に（大きなボタンを小さくして、空いた1行にジャンプを置く・2026-12-02 ユーザー指示） */
+    body.layout-v2 .rg-hero-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 0.6rem; }
+    body.layout-v2 .rg-hero-row > .rg-hero-sns { margin-top: 0; }
+    body.layout-v2 #heroContact .btn-contact { width: auto; margin: 0; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; line-height: 1.5; border: 1px solid var(--rg-accent); border-radius: 999px; }
+    /* ジャンプ：高さの足りる PC は左のカードの下（左の列ごと画面に残る）／高さの足りない PC とスマホは右の列の頭に帯で固定（置き場所は JS の placeJump が決める・2026-12-02） */
+    body.layout-v2 #colLeft > #jumpNav { margin-top: 1rem; }
+    body.layout-v2 #colRight > #jumpNav { order: -1; position: sticky; top: 52px; z-index: 5; background: var(--rg-bg); padding: 10px 0; margin-top: -10px; }
+    body.layout-v2.jump-top #colRight > * { scroll-margin-top: 127px; } /* ヘッダー＋帯の下で止める */
+    @media (max-width: 991.98px) {
+      body.layout-v2 #colLeft > .rg-card:first-child { margin-bottom: 0; }
+      body.layout-v2 #colRight > #jumpNav { margin-top: -1.6rem; }
+    }
+    /* 大きい PC：左の列は今の幅（写真の大きさ）のまま固定し、広げた幅は右の列へ。ギャラリーは1枚を大きく */
+    @media (min-width: 1200px) {
+      body.layout-v2 main.rg-container { max-width: 1320px; }
+      body.layout-v2 .rg-detail-grid { grid-template-columns: 464px minmax(0, 1fr); }
+      body.layout-v2 #galleryGrid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+    }
     body.layout-v2 .spec-group { background: var(--rg-surface); border: 1px solid var(--rg-border); border-radius: var(--rg-radius-card); padding: 1.2rem; margin-bottom: 1rem; }
     body.layout-v2 .spec-group-title { display: block; }
     body.layout-v2 .spec-group > .rg-card { border: 0; padding: 0; margin: 0 0 1.1rem; background: transparent !important; }
@@ -108,10 +136,9 @@
     body.layout-v2 .spec-group > .rg-card .rg-section-title { background: none; border-left: 0; padding: 0; margin: 0 0 0.35rem; font-size: 0.82rem; color: var(--rg-muted); letter-spacing: 0.05em; }
     body.is-sold-page.layout-v2 .spec-group { background: #f5f5f3; }
     @media (min-width: 992px) {
-      body.layout-v2 #colLeft { position: sticky; top: 91px; max-height: calc(100vh - 107px); overflow-y: auto; scrollbar-width: none; }
+      body.layout-v2 #colLeft { position: sticky; top: 80px; max-height: calc(100vh - 96px); /* 開いたときの位置で止める＝右を動かしても左が動かない */ overflow-y: auto; scrollbar-width: none; }
       body.layout-v2 #colLeft::-webkit-scrollbar { display: none; }
-      /* 左に残す分を画面に収める（高さ800px級でもジャンプまで見える）＝メイン写真だけ 4:3 */
-      body.layout-v2 .rg-photo-square { padding-top: 75%; }
+      /* メイン写真は旧と同じ正方形（2026-12-02 ユーザー指示＝4:3 にすると見切れる） */
     }
     @media (min-width: 992px) { .rg-detail-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
     .rg-loading { text-align: center; padding: 3rem 0; }
@@ -163,6 +190,7 @@
     .prof-link h3 { font-size: 0.95rem; margin: 0 0 0.3rem; }
     .prof-link .prof-note { margin: 0 0 0.6rem; color: var(--rg-muted); font-size: 0.82rem; line-height: 1.6; }
     .prof-link .prof-how { margin: 0.6rem 0 0; color: var(--rg-muted); font-size: 0.78rem; line-height: 1.7; }
+    #profLink[style*="block"] + .share-xnote { margin-top: 0.8rem; }
     #contactArea .btn-contact { margin-top: 0; }
 
     /* モーダル内コンテンツ */
@@ -389,13 +417,13 @@
           <button class="rg-menu-btn" type="button" aria-expanded="false" aria-haspopup="true" onclick="toggleOwnerMenu()">マイメニュー ▾</button>
           <ul class="rg-dropdown-menu">
             <li><h6 class="rg-dropdown-header">車両管理</h6></li>
-            <!-- 2026-10-29 ユーザー決裁：マイ整備手帳は車両管理の一番上。MAINT_ON_CAR_PAGE（または ?maint-preview）のときだけ出す -->
+            <!-- 2026-10-29 ユーザー決裁：マイ整備手帳は車両管理の一番上。持ち主にだけ出す -->
             <li id="myMaintItem" style="display:none;"><a class="rg-dropdown-item" href="/my-maintenance" id="myMaintLink">🛠️ マイ整備手帳</a></li>
-            <!-- 2026-11-04 ユーザー決裁：給油はマイ整備手帳のすぐ下。FUEL_ON_CAR_PAGE（または ?fuel-preview）のときだけ出す -->
+            <!-- 2026-11-04 ユーザー決裁：給油はマイ整備手帳のすぐ下。持ち主にだけ出す -->
             <li id="myFuelItem" style="display:none;"><a class="rg-dropdown-item" href="/my-fuel" id="myFuelLink">⛽ 給油を記録する</a></li>
             <li><a class="rg-dropdown-item is-bold" href="#" id="editLink">✏️ この車両を編集</a></li>
             <li><a class="rg-dropdown-item" href="/episode-edit" id="addEpisodeLink">📖 ストーリーを追加</a></li>
-            <!-- 2026-11-11 ユーザー決裁：ブログ・SNSとつなぐはストーリーの下。ARTICLES_ON_CAR_PAGE（または ?articles-preview）のときだけ出す -->
+            <!-- 2026-11-11 ユーザー決裁：ブログ・SNSとつなぐはストーリーの下。持ち主にだけ出す -->
             <li id="myArticlesItem" style="display:none;"><a class="rg-dropdown-item" href="/my-articles">📝 ブログ・SNSとつなぐ</a></li>
             <!-- 2026-08-10 ユーザー確定: 自分の車載手帳を直す入口が /equipment の最下部（92%地点）
                  にしか無く、オーナー本人が自分のデータに辿り着けなかったため、本人メニューに置く。
@@ -405,7 +433,7 @@
             <li><a class="rg-dropdown-item" href="/edit?mode=new" id="newCarLink">➕ 2台目を登録する</a></li>
             <li><hr class="rg-dropdown-divider"></li>
             <li><a class="rg-dropdown-item is-muted" href="/edit" id="carListLink">🏠 管理車両一覧へ</a></li>
-            <!-- 2026-11-11 ユーザー決裁：バックアップは管理車両一覧の下（区切り線と削除の上）。BACKUP_ON_CAR_PAGE（または ?backup-preview）のときだけ出す -->
+            <!-- 2026-11-11 ユーザー決裁：バックアップは管理車両一覧の下（区切り線と削除の上）。持ち主にだけ出す -->
             <li id="myBackupItem" style="display:none;"><a class="rg-dropdown-item" href="/my-backup">💾 記録をバックアップ</a></li>
             <!-- 2026-11-17 ユーザー指示：マイメニューにもログアウト（削除の区切り線の上＝削除を末尾に孤立させたまま） -->
             <li><a class="rg-dropdown-item is-muted" href="#" onclick="ownerLogout(); return false;">🚪 ログアウト</a></li>
@@ -417,6 +445,7 @@
    </header>
 
    <main class="rg-container" style="padding-top:1rem;">
+     <div id="ownerNotesSlot"></div>
      <div id="loading" class="rg-loading">詳細データを読み込んでいます...</div>
      <div id="content" style="display:none;">
       <div class="is-sold-banner">この車両は過去に登録されていた記録です（現在は別のオーナー、または手放し済み）</div>
@@ -440,10 +469,10 @@
             <div id="heroContact" style="display:none;"><button class="btn-contact rg-hero-contact" onclick="openContactForm()">✉️ オーナーへメッセージを送る</button></div>
           </section>
           <section class="rg-card" id="gallerySection" style="display:none;"><div class="rg-gallery-grid" id="galleryGrid"></div></section>
-          <!-- ページ内ジャンプ（新しい並び ?layout-preview のときだけ出す・2026-10-29） -->
+          <!-- ページ内ジャンプ（新しい並びで出す・2026-10-29） -->
           <nav id="jumpNav" class="rg-jump" aria-label="このページの中">
             <a href="#specGroup" data-jump="specGroup">スペック</a>
-            <a href="#highlightsSection" data-jump="highlightsSection,acquisitionSection">物語</a>
+            <a href="#highlightsSection" data-jump="highlightsSection,acquisitionSection">この1台</a>
             <a href="#episodesSection" data-jump="episodesSection">歩み</a>
             <a href="#equipmentSection" data-jump="equipmentSection">車載手帳</a>
             <a href="#fuelSection" data-jump="fuelSection">給油</a>
@@ -485,7 +514,7 @@
               <p class="standing-note">数が多いほど良い、という意味ではありません。自由記入のため答えが揃わない項目（オイルの銘柄など）はここに出していません。</p>
             </details>
           </section>
-          <section class="rg-card" id="highlightsSection" style="display:none;"><h2 class="rg-section-title" id="highlightsTitle" data-field="highlights">こだわり</h2><p id="val_Highlights" style="white-space:pre-wrap;"></p></section>
+          <section class="rg-card" id="highlightsSection" style="display:none;"><h2 class="rg-section-title" id="highlightsTitle" data-field="highlights">この1台のこと</h2><p id="val_Highlights" style="white-space:pre-wrap;"></p></section>
           <section class="rg-card" id="episodesSection" style="display:none;">
             <h2 class="rg-section-title">この1台の歩み</h2>
             <div id="episodesList"></div>
@@ -550,9 +579,9 @@
               <div class="share-card-text"><span class="t" id="shareCardTitle"></span><span class="d" id="shareCardDesc"></span><span class="u" id="shareCardUrl"></span></div>
             </div>
             <div class="share-send"><a id="shareX" class="rg-btn rg-btn-black" target="_blank" rel="noopener">X</a><a id="shareLINE" class="rg-btn" style="background:#06C755;color:#fff;" target="_blank" rel="noopener">LINE</a><button type="button" class="rg-btn rg-btn-dark" onclick="showQRCode()">QR</button><button type="button" class="rg-btn rg-btn-copy" id="shareCopy">コピー</button></div>
+            <div id="profLink" class="prof-link" style="display:none;"></div>
             <p class="share-xnote">X は紹介の一文と URL（写真つき）が下書きに入ります。LINE は上のカードの形で、送り先を選ぶとすぐ届きます。</p>
             <div id="contactArea" class="prof-link" style="display:none;"><button class="btn-contact" onclick="openContactForm()">オーナーへメッセージを送る</button></div>
-            <div id="profLink" class="prof-link" style="display:none;"></div>
           </section>
         </div>
       </div>
@@ -562,12 +591,25 @@
   <script>
     const esc = RG.esc;
     const params = new URLSearchParams(window.location.search);
-    // 新しい並び（段B・段C）の試作。確かめ終えたら true 固定にする（2026-10-29）
-    const LAYOUT_V2 = params.has('layout-preview');
+    // 新しい並び（段B・段C）。2026-12-02 から常時（false にすると前の並びへ戻る）
+    const LAYOUT_V2 = true;
     if (LAYOUT_V2) {
       document.body.classList.add('layout-v2');
       // PCでは左を画面に残すので、写真ギャラリーは右（中身の先頭）へ移す
       document.getElementById('colRight').prepend(document.getElementById('gallerySection'));
+      // ジャンプの置き場所：PC で左のカードの下に置いて画面の高さに収まればそこ、収まらない PC とスマホは右の列の頭の帯
+      const placeJump = () => {
+        const nav = document.getElementById('jumpNav'), left = document.getElementById('colLeft'), right = document.getElementById('colRight');
+        let top = !window.matchMedia('(min-width: 992px)').matches;
+        if (!top) { left.append(nav); top = left.firstElementChild.getBoundingClientRect().height + nav.offsetHeight + 16 + 96 > window.innerHeight; }
+        if (top) right.prepend(nav);
+        document.body.classList.toggle('jump-top', top);
+      };
+      [0, 800, 2000, 4000].forEach(ms => setTimeout(placeJump, ms));
+      window.addEventListener('resize', () => { clearTimeout(placeJump.t); placeJump.t = setTimeout(placeJump, 200); });
+      // SNS と「オーナーへメッセージを送る」を1列にまとめる
+      { const sns = document.getElementById('heroSns'), row = document.createElement('div'); row.className = 'rg-hero-row'; sns.before(row); row.append(sns, document.getElementById('heroContact')); }
+      document.querySelector('#heroContact .btn-contact').textContent = '✉️ メッセージを送る'; // SNS と同じ行に収まるよう短く（2026-12-02 ユーザー指示）
       // 出ていない欄へのジャンプは隠す（欄は非同期で順に出るので、何度か見直す）
       const refreshJump = () => document.querySelectorAll('#jumpNav a').forEach(a => {
         const t = a.dataset.jump.split(',').map(id => document.getElementById(id)).find(el => el && el.offsetParent !== null);
@@ -1155,22 +1197,19 @@
       if(isOwner) {
         const carType = currentCar.car_type || '500';
         document.getElementById('ownerMenuArea').style.display = 'block';
+        // 管理人からのお知らせ（この車の持ち主が見ているときだけ）
+        { const go = () => window.RGOwnerNotes && RGOwnerNotes.mount(document.getElementById('ownerNotesSlot'), { sb: supabaseClient, carId: currentCar.document_id });
+          if (window.RGOwnerNotes) go(); else window.addEventListener('DOMContentLoaded', go); }
         document.getElementById('editLink').href = `/edit?doc=${currentCar.document_id}&type=${carType}`;
         document.getElementById('addEpisodeLink').href = `/episode-edit?car=${currentCar.document_id}`;
         document.getElementById('newCarLink').href = `/edit?mode=new&type=${carType}`;
         document.getElementById('carListLink').href = `/edit?type=${carType}`;
-        if (maintOn) {
-          document.getElementById('myMaintLink').href = `/my-maintenance?car=${encodeURIComponent(currentCar.document_id)}`;
-          document.getElementById('myMaintItem').style.display = '';
-        }
-        if (fuelOn) {
-          document.getElementById('myFuelLink').href = `/my-fuel?car=${encodeURIComponent(currentCar.document_id)}`;
-          document.getElementById('myFuelItem').style.display = '';
-        }
-        if (articlesOn) document.getElementById('myArticlesItem').style.display = '';
-        if (BACKUP_ON_CAR_PAGE || new URLSearchParams(location.search).has('backup-preview')) {
-          document.getElementById('myBackupItem').style.display = '';
-        }
+        document.getElementById('myMaintLink').href = `/my-maintenance?car=${encodeURIComponent(currentCar.document_id)}`;
+        document.getElementById('myMaintItem').style.display = '';
+        document.getElementById('myFuelLink').href = `/my-fuel?car=${encodeURIComponent(currentCar.document_id)}`;
+        document.getElementById('myFuelItem').style.display = '';
+        document.getElementById('myArticlesItem').style.display = '';
+        document.getElementById('myBackupItem').style.display = '';
         updateMaintAdd();
         updateFuelAdd();
         const addBtn = document.getElementById('addEpisodeBtn');
@@ -1222,8 +1261,9 @@
     // 愛車のページを SNS のプロフィールに貼る（持ち主にだけ・手順の案内だけ＝URL は上の「コピー」で写す）
     function renderProfLink() {
       const box = document.getElementById('profLink');
-      box.innerHTML = `<h3>SNS のプロフィールに貼る</h3>
-        <p class="prof-note">上の「コピー」で写した URL をプロフィールに貼っておくと、見た人がこの車のページを開けます。</p>
+      box.innerHTML = `<h3>SNS のプロフィールに貼ろう♪</h3>
+        <p class="prof-note">プロフィールに愛車のページを貼っておくと、フォロワーがこの1台のスペックや歩みを見に来てくれます。</p>
+        <p class="prof-note">上の「コピー」で URL を写して、貼るだけ。</p>
         <p class="prof-how">Instagram＝プロフィールを編集 →「リンク」→「外部リンクを追加」<br>X＝プロフィールを編集 →「ウェブサイト」</p>`;
       box.style.display = 'block';
     }
@@ -1474,7 +1514,7 @@
     // ＝あちらに列を足したらここにも足す（漏れると「その他」になる）
     const HISTORY_FIELD_LABELS = [
       { test: c => c.indexOf('photo_') === 0, label: '写真' },
-      { test: c => c === 'highlights', label: 'こだわり' },
+      { test: c => c === 'highlights', label: 'この1台のこと' },
       { test: c => ['instagram', 'facebook', 'x_twitter', 'youtube', 'threads', 'minkara', 'blog_or_website'].indexOf(c) !== -1, label: 'SNS' },
       { test: c => c.indexOf('tire_') === 0, label: 'タイヤ' },
       { test: c => c === 'wheel' || c.indexOf('rim_') === 0, label: 'ホイール' },
@@ -1504,7 +1544,7 @@
       { test: c => c === 'prefecture', label: '地域' }
     ];
 
-    // last_update_fields（カンマ区切りの列名）から「（写真・こだわり）」のような添え書きを作る。
+    // last_update_fields（カンマ区切りの列名）から「（写真・この1台のこと）」のような添え書きを作る。
     // 対応表に無い列は「その他」にまとめる（黙って消すと「何を更新したのか分からない」行になる）。
     // 3語を超えたら「ほか」で締める
     // 1種類だけの更新は「写真を更新しました」のように言い切る（2026-10-29）
@@ -1542,20 +1582,12 @@
 
     let rgHistoryRows = [];
 
-    // 整備手帳（マイ整備手帳で書いた記録）を歩みに混ぜる。
-    // 公開の準備が整うまで止めておく＝URL に ?maint-preview を付けたときだけ出す（止めている間は maint-view.js も読まない）
-    const MAINT_ON_CAR_PAGE = true;
-    const maintOn = MAINT_ON_CAR_PAGE || new URLSearchParams(location.search).has('maint-preview');
+    // 整備手帳（マイ整備手帳で書いた記録）を歩みに混ぜる（2026-11-13 公開済・公開スイッチは撤去）
     let rgMaintRecs = {};
     let rgHistoryFilter = { mode: 'all', area: null };
 
     // ブログ・SNSとつなぐ（つないだ投稿＝ブログ・動画・Instagram へのリンク・/my-articles で載せる）。正本 owner-articles/HANDOFF.md
-    // 公開の準備が整うまで止めておく＝URL に ?articles-preview を付けたときだけ出す
-    const ARTICLES_ON_CAR_PAGE = true;
     const isIgUrl = u => /^https:\/\/(www\.)?instagram\.com\//i.test(u || '');
-    // わたしの記録をバックアップ（/my-backup）のマイメニュー入口。
-    const BACKUP_ON_CAR_PAGE = true;
-    const articlesOn = ARTICLES_ON_CAR_PAGE || new URLSearchParams(location.search).has('articles-preview');
     function articleLineHtml(a) {
       const url = /^https:\/\//.test(a.url || '') ? a.url : '';
       const title = url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer nofollow ugc">${esc(a.title)}</a>` : esc(a.title);
@@ -1642,7 +1674,7 @@
     // 歩み欄の下に持ち主だけ「＋ 整備を記録する」（2026-10-29 ユーザー決裁）。ログインの判定が歩みより後に来ることがあるので両方から呼ぶ
     function updateMaintAdd() {
       const list = document.getElementById('episodesList');
-      if (!list || !maintOn || !currentCar) return;
+      if (!list || !currentCar) return;
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
       let box = document.getElementById('maintAddBox');
       if (!isOwner) { if (box) box.remove(); return; }
@@ -1678,12 +1710,11 @@
         supabaseClient.from('event_participants').select('event_id').eq('car_id', carDocId),
         fetch('/event-slugs.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}),
         supabaseClient.from('equipment_records').select('created_at, updated_at').eq('vehicle_id', carDocId).eq('is_public', true),
-        maintOn ? fetchMaintRows(carDocId) : Promise.resolve([]),
+        fetchMaintRows(carDocId),
         // 整備の記事の箇所名は maint-view.js の AREAS を使う。伏せた行は RLS が本人と管理人にだけ返す
-        articlesOn ? Promise.all([supabaseClient.from('owner_articles')
+        Promise.all([supabaseClient.from('owner_articles')
           .select('id, title, url, site_name, published_on, is_maintenance, areas, is_hidden, created_at')
           .eq('car_id', carDocId), loadMaintView().catch(() => {})]).then(([r]) => { if (r.error) throw r.error; return r.data || []; })
-          : Promise.resolve([])
       ]);
 
       // ① car_history（登録・更新・売却）。取れなければ currentCar.created_at で登録行だけ作る
@@ -1859,12 +1890,9 @@
     }
 
     // ─── 給油の記録（/my-fuel・2026-11-04） ───
-    // 公開の準備が整うまで止めておく＝URL に ?fuel-preview を付けたときだけ出す（止めている間は fuel-view.js も読まない）
-    const FUEL_ON_CAR_PAGE = true;
-    const fuelOn = FUEL_ON_CAR_PAGE || params.has('fuel-preview');
     let fuelLoaded = false;   // 記録が0件でも、持ち主には欄と「＋ 給油を記録する」を出すため
     async function loadFuel() {
-      if (!fuelOn || !currentCar) return;
+      if (!currentCar) return;
       // 公開の行だけが返る。燃費の区間は非公開の行も含めて DB が数える（間の給油が抜けて燃費が狂わないように）
       const { data, error } = await supabaseClient.rpc('fuel_public_rows', { p_car: currentCar.document_id });
       if (error) return;
@@ -1883,7 +1911,7 @@
     }
     // 給油の欄の下に持ち主だけ「＋ 給油を記録する」（整備の「＋ 整備を記録する」と同じ形・2026-11-04 ユーザー決裁）
     function updateFuelAdd() {
-      if (!fuelOn || !currentCar || !fuelLoaded) return;
+      if (!currentCar || !fuelLoaded) return;
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
       const sec = document.getElementById('fuelSection'), content = document.getElementById('fuelContent');
       const empty = !content.querySelector('.fv-row');
