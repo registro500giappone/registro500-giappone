@@ -240,6 +240,11 @@ def main():
         data = scrape_product(session, url)
         if not data:
             skip += 1
+            # 先頭から1件も取れないまま続くときは、相手のサーバーが応答できていない。
+            # 残り数千件を当て続けず、ここで止める（下の「1件も取得できませんでした」で失敗として終わる）
+            if success == 0 and skip >= 30:
+                print(f"[STOP] 先頭の {skip} 件がすべて取得できないため、ここで打ち切ります")
+                break
             continue
 
         batch.append(data)
