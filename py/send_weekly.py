@@ -23,7 +23,11 @@ import os
 import time
 from datetime import datetime, timedelta, timezone
 
-from common import (cfg, require, supa_key, sb_select, sb_upsert, jst_date, ADMIN_EMAIL, SITE)
+from common import (cfg, require, supa_key, sb_select, sb_upsert, jst_date, ADMIN_EMAIL, SITE, with_utm)
+
+
+def _u(url):
+    return with_utm(url, 'amici')
 from send_digest import (log, sama, send_personal, send_broadcast, send_admin_alert, unsub_footer, CHUNK_SIZE,
                          TOOLS_DIGEST_ON, MAINT_DIGEST_ON, ARTICLES_DIGEST_ON, is_ig)
 
@@ -156,7 +160,7 @@ def main():
     def section(emoji, heading, list_url=None):
         s = f"\n■ {emoji} {heading}\n"
         if list_url:
-            s += f"一覧：{SITE}{list_url}\n"
+            s += f"一覧：{_u(SITE + list_url)}\n"
         return s + "\n"
 
     if news:
@@ -167,7 +171,7 @@ def main():
         body += section("🚗", f"新しい仲間（{len(cars)}台）が登録されました")
         for c in cars[:LIST_MAX]:
             body += (f"・{c.get('model_display_c') or 'FIAT 500'}（{sama(c.get('handle_name') or 'オーナー')}）\n"
-                     f"　{SITE}/detail?doc={c['document_id']}\n")
+                     f"　{_u(SITE + '/detail?doc=' + c['document_id'])}\n")
         body += more(len(cars))
     if events:
         body += section("📅", f"これからのイベント（{len(events)}件）", "/event")
@@ -176,17 +180,17 @@ def main():
             body += (f"・{e['event_name']}（{sama(e.get('owner_name') or '')}）\n"
                      f"　日時：{jp_date(e['event_date'])}\n")   # 場所は載せずサイトへ誘う（2026-11-07 ユーザー指示）
             if slug:
-                body += f"　{SITE}/event/{slug}/\n"
+                body += f"　{_u(SITE + '/event/' + slug + '/')}\n"
         body += more(len(events))
     if journeys:
         body += section("🔌", "電装トラブルの旅手帳が公開されました", "/wiring-journey")
         for j in journeys:
-            body += f"・{j['label']}「{j['title']}」\n　{SITE}/wiring-journey-{j['slug']}\n"
+            body += f"・{j['label']}「{j['title']}」\n　{_u(SITE + '/wiring-journey-' + j['slug'])}\n"
     if eps:
         body += section("📖", f"新しいストーリー（{len(eps)}件）が投稿されました", "/stories")
         for e in eps[:LIST_MAX]:
             owner = (ep_cars.get(e.get("car_id")) or {}).get("handle_name") or "オーナー"
-            body += f"・「{e.get('title') or '(無題)'}」（{sama(owner)}）\n　{SITE}/episode?ep={e['id']}\n"
+            body += f"・「{e.get('title') or '(無題)'}」（{sama(owner)}）\n　{_u(SITE + '/episode?ep=' + str(e['id']))}\n"
         body += more(len(eps))
     if tools:
         body += section("🔧", f"新しいおすすめ工具・パーツ（{len(tools)}件）が登録されました", "/tools")
@@ -199,7 +203,7 @@ def main():
         for m in maint[:LIST_MAX]:
             names = "・".join(m["titles"][:3]) + (f" ほか{len(m['titles']) - 3}件" if len(m["titles"]) > 3 else "")
             body += (f"・{m['car'].get('model_display_c') or 'FIAT 500'}（{sama(m['car'].get('handle_name') or 'オーナー')}）"
-                     f"：{names}\n　{SITE}/detail?doc={m['doc']}#history\n")
+                     f"：{names}\n　{_u(SITE + '/detail?doc=' + m['doc'] + '#history')}\n")
         body += more(len(maint))
     if articles:
         body += section("📝", f"ブログ・動画が{len(articles)}件つながりました", "/activity")
@@ -212,7 +216,7 @@ def main():
     # （朝のメールから週1に切り替えたオーナー＝2026-11-27〜 には付けない）
     key_line = ("\n■ 🔑 500 / 126 を手に入れたら\n"
                 "オーナーとして登録すると、愛車のページができ、新着がある日の朝のお知らせに切り替わります。\n"
-                f"{SITE}/howto\n")
+                f"{_u(SITE + '/howto')}\n")
 
     # 送信者の表示（特定電子メール法）。配信停止リンクは send_personal が1人ずつ足す
     tail = ("\n---------------------------------------------------------\n"
