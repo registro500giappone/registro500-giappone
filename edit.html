@@ -1313,9 +1313,10 @@
           tmp.width = _origImg.width; tmp.height = _origImg.height;
           tmp.getContext('2d').drawImage(_origImg, 0, 0);
           const b64 = tmp.toDataURL('image/jpeg', 0.85).split(',')[1];
+          const { data: { session: _sess } } = await supabaseClient.auth.getSession();
           const resp = await fetch(`${SUPABASE_URL}/functions/v1/detect-license-plate`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${_sess?.access_token || ''}` },
             body: JSON.stringify({ imageBase64: b64, width: _origImg.width, height: _origImg.height })
           });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);

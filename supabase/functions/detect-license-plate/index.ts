@@ -9,7 +9,15 @@
  * 出力: { plates: [{ x, y, width, height, score }] }
  *
  * Supabase Secrets に GOOGLE_VISION_API_KEY を設定すること。
+ *
+ * 呼び出しにはログイン中の利用者の Supabase アクセストークン（Authorization: Bearer）が要る。
+ * /auth/v1/user に当てて確かめる（verify_jwt は false のまま・関数の中で確かめる）。
+ * SUPABASE_URL / SUPABASE_ANON_KEY は Edge Functions に標準で入っている。
  */
+
+// imageBase64 の長さの上限（文字数）。画面は元写真を JPEG(0.85) にして送る＝通常は数MB。
+// Vision API の1リクエストの上限（約10MB）に収まる範囲で余裕をもたせた値。
+const MAX_IMAGE_BASE64_CHARS = 8_000_000;
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const CORS_HEADERS = {
@@ -28,6 +36,35 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
+      headers: CORS_HEADERS,
+    });
+  }
+
+  // 利用者の確認（ログインしていなければ Vision を回さない）
+  const authHeader = req.headers.get("authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) {
+    return new Response(JSON.stringify({ error: "Login required" }), {
+      status: 401,
+      headers: CORS_HEADERS,
+    });
+  }
+  try {
+    const authRes = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
+      headers: {
+        apikey: Deno.env.get("SUPABASE_ANON_KEY") ?? "",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!authRes.ok) {
+      return new Response(JSON.stringify({ error: "Invalid token" }), {
+        status: 401,
+        headers: CORS_HEADERS,
+      });
+    }
+  } catch {
+    return new Response(JSON.stringify({ error: "Auth check failed" }), {
+      status: 502,
       headers: CORS_HEADERS,
     });
   }
@@ -56,6 +93,13 @@ Deno.serve(async (req: Request) => {
       JSON.stringify({ error: "imageBase64, width, height are required" }),
       { status: 400, headers: CORS_HEADERS }
     );
+  }
+
+  if (typeof imageBase64 !== "string" || imageBase64.length > MAX_IMAGE_BASE64_CHARS) {
+    return new Response(JSON.stringify({ error: "Image too large" }), {
+      status: 413,
+      headers: CORS_HEADERS,
+    });
   }
 
   // Vision API 呼び出し
