@@ -210,6 +210,15 @@
     .rg-modal-heading { font-size: 1.1rem; font-weight: 700; margin: 0 0 1rem; }
     .rg-modal-note { font-size: 0.875rem; color: var(--rg-muted); margin-bottom: 1rem; }
     .rg-modal-label { font-size: 0.875rem; font-weight: 700; }
+    /* 車両の削除（30日の猶予つき・2026-12-08） */
+    .del-box { max-height: 85vh; overflow-y: auto; }
+    .del-alt { border: 1px solid var(--rg-border); border-radius: 8px; padding: 10px 12px; margin-bottom: 1rem; }
+    .del-alt .rg-modal-note:last-child { margin-bottom: 0; }
+    .del-btn-ghost { background: none; border: 1px solid var(--rg-accent); color: var(--rg-accent); border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; margin-bottom: 6px; }
+    .del-box select { display: block; width: 100%; margin: 4px 0 12px; }
+    .del-check { display: flex; gap: 8px; align-items: flex-start; font-size: 0.875rem; margin-bottom: 10px; }
+    .del-btn { background: #dc2626; color: #fff; width: 100%; border: none; border-radius: 8px; padding: 12px; font-weight: bold; cursor: pointer; }
+    .del-btn:disabled { opacity: .45; cursor: not-allowed; }
 
     /* エピソード */
     .rg-episode-acquisition { border-left: 3px solid var(--rg-accent); padding-left: 1rem; }
@@ -1425,36 +1434,56 @@
       location.reload();
     }
 
-    // 車両削除機能
+    // 車両削除（2026-12-08 ユーザー決裁＝312 と同じ 30日の猶予つき・car_trash_2026-12-08.sql）
+    //   押すとすぐ車両ページ・一覧から消え、30日は「管理車両一覧」（/edit）の「最近削除した車」から本人が元に戻せる。
+    //   消す前に代わりの手（手放したことにする）・消える中身の数・バックアップへのリンク・任意の理由1問。
+    //   ⛔何度も確かめる・責める・ボタンを隠すといった引き留めはしない。
+    const DEL_REASONS = [['sold', '手放した'], ['private', '人に見られたくない'], ['reregister', '登録し直す'], ['trouble', 'うまく使えなかった'], ['other', 'そのほか']];
     window.confirmDelete = function() {
-      if (!currentCar) return;
-      const carName = currentCar.model_display_c || '車両';
-      const confirmed = confirm(`本当にこの車両（${carName}）を削除しますか？\n\nこの操作は取り消せません。`);
-      if (confirmed) {
-        deleteCurrentCar();
-      }
-    };
-
-    async function deleteCurrentCar() {
       if (!currentCar || !currentUser) return;
-      try {
-        const { error } = await supabaseClient
-          .from('cars')
-          .delete()
-          .eq('document_id', currentCar.document_id)
-          .eq('owner_user_id', currentUser.id); // 安全のため、オーナーIDも確認
-
-        if (error) {
-          alert('削除に失敗しました: ' + error.message);
-        } else {
-          alert('車両を削除しました。');
-          const carType = currentCar.car_type || '500';
-          window.location.href = `/edit?type=${carType}`;
-        }
-      } catch (e) {
-        alert('削除処理でエラーが発生しました: ' + e.message);
-      }
-    }
+      const car = currentCar;
+      const carType = car.car_type || '500';
+      const sellAlt = car.is_sold ? '' : `<div class="del-alt"><p class="rg-modal-note" style="margin-bottom:6px;">手放しただけなら、削除のほかにこんな方法もあります。</p><button type="button" class="del-btn-ghost" id="delSell">手放したことにする</button><p class="rg-modal-note">「過去所有」として記録を残します。自動のメールも届かなくなります。あとで元に戻せます。</p></div>`;
+      openModal(`<div class="rg-modal-box del-box" style="max-width:460px; width:95%; text-align:left;">
+        <h3 class="rg-modal-heading">この車両を削除する</h3>
+        ${sellAlt}
+        <p class="rg-modal-note" id="delWhat">消えるもの：この車の写真・整備と給油の記録・ストーリー・おすすめ工具・イベントへの参加と写真のすべて</p>
+        <p class="rg-modal-note">削除すると、すぐに車両ページから消えます。30日のあいだは「管理車両一覧」の「最近削除した車」から元に戻せます。30日を過ぎると完全に消え、戻せなくなります。記録を手元に残したいときは、先に <a href="/my-backup">記録のバックアップ</a> から書き出してください。</p>
+        <label class="rg-modal-label" for="delWhy">よろしければ、削除する理由を教えてください（任意・サイトの改善に使います）</label>
+        <select id="delWhy" class="inquiry-input"><option value="">選ばない</option>${DEL_REASONS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
+        <label class="del-check"><input type="checkbox" id="delOk"> 30日を過ぎると元に戻せないことを確認しました</label>
+        <button type="button" class="del-btn" id="delGo" disabled>削除する</button>
+        <p class="rg-modal-note" id="delMsg" role="alert" style="margin:8px 0 0;"></p>
+      </div>`);
+      const $ok = document.getElementById('delOk'), $go = document.getElementById('delGo'), $msg = document.getElementById('delMsg');
+      $ok.addEventListener('change', () => { $go.disabled = !$ok.checked; });
+      // 消える中身を数で見せる
+      (async () => {
+        const n = (t, col = 'car_id') => supabaseClient.from(t).select('*', { count: 'exact', head: true }).eq(col, car.document_id).then(r => r.count || 0, () => 0);
+        const [mt, fu, ep, tl] = await Promise.all([n('maint_records'), n('fuel_records'), n('car_episodes'), n('owner_tools')]);
+        const ph = ['photo_main', 'photo_front', 'photo_side', 'photo_rear', 'photo_engine', 'photo_interior', 'photo_steering_cluster'].filter(k => car[k]).length;
+        const parts = [ph && `車の写真 ${ph}枚`, mt && `整備の記録 ${mt}件`, fu && `給油の記録 ${fu}件`, ep && `ストーリー ${ep}件`, tl && `おすすめ工具 ${tl}件`].filter(Boolean);
+        const $w = document.getElementById('delWhat');
+        if ($w && parts.length) $w.textContent = `消えるもの：${parts.join('・')}、イベントへの参加と写真のすべて`;
+      })();
+      const $sell = document.getElementById('delSell');
+      if ($sell) $sell.onclick = async () => {
+        $sell.disabled = true;
+        const { error } = await supabaseClient.from('cars').update({ is_sold: true, sold_at: new Date().toISOString() })
+          .eq('document_id', car.document_id).eq('owner_user_id', currentUser.id);
+        if (error) { $sell.disabled = false; $msg.textContent = '保存できませんでした。時間をおいてもう一度押してください。'; return; }
+        if (typeof gtag === 'function') gtag('event', 'car_delete_alt', { alt: 'sold' });
+        location.reload();
+      };
+      $go.onclick = async () => {
+        $go.disabled = true; $msg.textContent = '削除しています…';
+        const why = document.getElementById('delWhy').value || null;
+        const { data, error } = await supabaseClient.rpc('delete_my_car', { p_doc: car.document_id, p_reason: why });
+        if (error || !data) { $go.disabled = false; $msg.textContent = '削除できませんでした。時間をおいてもう一度押してください。'; return; }
+        if (typeof gtag === 'function') gtag('event', 'car_delete', { reason: why || 'none' });
+        location.href = `/edit?type=${encodeURIComponent(carType)}&deleted=1`;
+      };
+    };
 
     // ─── マイ500ストーリー ───
     const EPISODE_TYPE_LABELS = { acquisition:'入手', trouble:'トラブル', tuning:'チューン', drive:'ドライブ', event:'イベント', other:'その他' };
