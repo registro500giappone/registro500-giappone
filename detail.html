@@ -559,7 +559,7 @@
             <div id="paintGrid" class="paint-grid"></div>
             <a class="rg-episodes-more" href="/paint-notebook/gallery">みんなのお絵描き帳を見る →</a>
           </section>
-          <!-- つないだ兄弟サイト（Registro312・Registro Scorpione）の車。本人が見ているときだけ＝ほかの人には出さない（2026-11-17 ユーザー決裁）。SISTER_ON_CAR_PAGE（または ?sister-preview）のときだけ -->
+          <!-- つないだ兄弟サイト（Registro312・Registro Scorpione）の車。本人が見ているときだけ＝ほかの人には出さない（2026-11-17 ユーザー決裁） -->
           <section class="rg-card" id="sisterSection" style="display:none;">
             <h2 class="rg-section-title">つないでいる Registro312／Scorpione の車</h2>
             <p style="margin:0 0 0.6rem;color:var(--rg-muted);font-size:0.82rem;">あなたにだけ見えています（ほかの人には出ません）。</p>
@@ -1932,9 +1932,6 @@
     // ─── つないだ兄弟サイトの車（Registro312・Registro Scorpione・2026-11-17） ───
     // 本人が自分の車両ページを見ているときだけ、312 の classic-cars に「つないだ車は？」と尋ねる（公開している車だけが返る）。
     // 証明＝/api/sister-assert（用途 ask・5分・1回きり）。答えが無い・遅い・0台のときは欄を出さない。
-    // 312 の公開の日にオン（それまでは ?sister-preview のときだけ）。
-    const SISTER_ON_CAR_PAGE = true;
-    const sisterOn = SISTER_ON_CAR_PAGE || new URLSearchParams(location.search).has('sister-preview');
     const SISTER_FN = 'https://gorlwdckzskbzacwsuyo.supabase.co/functions/v1/classic-cars';
     const SISTER_CACHE = 'rg-sister-cars';   // 同じタブで車両ページを行き来するたびに尋ねないよう10分だけ覚える
     let sisterAsked = '';
@@ -1967,7 +1964,7 @@
       const sec = document.getElementById('sisterSection');
       const isOwner = currentUser && currentCar && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
       if (!isOwner) updateSisterPublic();
-      if (!sisterOn || !isOwner) { sec.style.display = 'none'; return; }
+      if (!isOwner) { sec.style.display = 'none'; return; }
       document.getElementById('sisterPublicSection').style.display = 'none';
       const key = currentUser.id + '/' + currentCar.document_id;
       if (sisterAsked === key) return;   // ログインの知らせは何度も来る＝1回だけ尋ねる
