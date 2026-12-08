@@ -1789,9 +1789,11 @@
       if (catErr) throw catErr;
 
       // 4. 自由追加（MVPは総入れ替え。履歴はフェーズ2）
-      const { error: delErr } = await supabaseClient.from('equipment_custom_items')
-        .delete().eq('record_id', record.id);
-      if (delErr) throw delErr;
+      // 先に今ある行の id を控え、新しい内容を入れてから控えた行だけ消す＝入れ直しに失敗しても元の行は残る
+      const { data: oldCustom, error: oldErr } = await supabaseClient.from('equipment_custom_items')
+        .select('id').eq('record_id', record.id);
+      if (oldErr) throw oldErr;
+      const oldCustomIds = (oldCustom || []).map(r => r.id);
       const customPayload = [];
       const seenCustom = new Set();               // 同一カテゴリ内の同名重複を弾く（状態が二重に積まれても壊れないように）
       CATEGORIES.forEach(c => {
@@ -1811,6 +1813,11 @@
         const { error } = await supabaseClient.from('equipment_custom_items').insert(customPayload);
         if (error) throw error;
       }
+      if (oldCustomIds.length) {
+        const { error: delErr } = await supabaseClient.from('equipment_custom_items')
+          .delete().in('id', oldCustomIds);
+        if (delErr) throw new Error('自由追加の古い行を消せませんでした（項目が二重に見えるときは、もう一度保存してください）: ' + delErr.message);
+      }
 
       // 5. 経験談（1件運用）
       const body = document.getElementById('experience-body').value.trim();
@@ -1824,7 +1831,8 @@
         if (error) throw error;
         experience = data;
       } else if (!body && experience) {
-        await supabaseClient.from('equipment_experiences').delete().eq('id', experience.id);
+        const { error } = await supabaseClient.from('equipment_experiences').delete().eq('id', experience.id);
+        if (error) throw error;
         experience = null;
       }
 
