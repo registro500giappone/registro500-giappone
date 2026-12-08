@@ -1,0 +1,38 @@
+name: 車の削除の後始末（30日後の消去・管理人への知らせ）
+
+# 2026-12-08 決裁（car_trash_2026-12-08.sql）。毎朝：30日を過ぎた写しを消す → 写真の実体を消す → 削除・元に戻したことを管理人へ1通。
+# Firebase の写真は Secrets に FIREBASE_SA_JSON（サービスアカウントの鍵）があるときだけ消す（無ければ知らせに枚数を添える）。
+on:
+  schedule:
+    - cron: '41 22 * * *'   # UTC 22:41 ＝ JST 07:41（312 と同じ時刻）
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '消さず・送らず・表示だけ'
+        type: boolean
+        default: true
+
+jobs:
+  car-trash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_FB: ${{ secrets.FIREBASE_SA_JSON != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Firebase を消す道具（鍵があるときだけ）
+        if: ${{ env.HAS_FB == 'true' }}
+        run: pip install --quiet google-cloud-storage
+      - name: .env 作成
+        run: |
+          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" > py/.env
+          echo "SUPABASE_SERVICE_KEY=${{ secrets.SUPABASE_SERVICE_KEY }}" >> py/.env
+          echo "BREVO_API_KEY=${{ secrets.BREVO_API_KEY }}" >> py/.env
+      - name: 後始末
+        env:
+          FIREBASE_SA_JSON: ${{ secrets.FIREBASE_SA_JSON }}
+          CAR_TRASH_DRY_RUN: ${{ inputs.dry_run && '1' || '' }}
+        run: python py/car_trash.py
