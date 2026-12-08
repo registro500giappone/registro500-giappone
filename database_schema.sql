@@ -1,5 +1,5 @@
 -- database_schema.sql ―― 本番 Supabase（public スキーマ）の写し
--- 生成: 2026-12-02 09:52 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
+-- 生成: 2026-12-08 16:28 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
 -- ⚠️ 手で編集しない。スキーマを変えたら migration を当ててから再生成する。
 -- ⚠️ そのまま流して復元する用途ではない（依存順・GRANT・storage/auth スキーマは含まない）。読むための資料。
 
@@ -1250,6 +1250,18 @@ $function$
 ;
 -- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.car_deletion_notices()
+ RETURNS TABLE(id bigint, document_id text, car_type text, model text, year text, registered_at timestamp with time zone, deleted_at timestamp with time zone, by_owner boolean, reason text, counts jsonb, restored_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select d.id, d.document_id, d.car_type, d.model, d.year, d.registered_at, d.deleted_at, d.by_owner, d.reason, d.counts, d.restored_at
+    from private.car_deletions d where d.notified_at is null order by d.deleted_at
+$function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.car_history_on_insert()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1293,6 +1305,27 @@ $function$
 ;
 -- acl: postgres=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.car_trash_files_pending()
+ RETURNS TABLE(id bigint, document_id text, kind text, ref text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select f.id, f.document_id, f.kind, f.ref from private.car_trash_files f
+   where f.done_at is null
+     and not (f.kind = 'firebase' and (
+           exists (select 1 from public.cars c where f.ref in (c.photo_main, c.photo_front, c.photo_side, c.photo_rear, c.photo_engine, c.photo_interior, c.photo_steering_cluster))
+        or exists (select 1 from public.car_episodes e where e.cover_url = f.ref or strpos(e.photo_urls::text, f.ref) > 0 or strpos(e.blocks::text, f.ref) > 0)
+        or exists (select 1 from public.owner_tools t where t.photo_url = f.ref)
+        or exists (select 1 from public.maint_photos p where f.ref in (p.url, p.thumb_url))
+        or exists (select 1 from public.event_report_photos p where p.photo_url = f.ref)
+        or exists (select 1 from public.event_community_photos p where p.photo_url = f.ref)))
+     and not (f.kind = 'event_member' and exists (select 1 from public.event_member_photos p where p.path = f.ref))
+   order by f.id
+$function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.csp_report_log(p_page text, p_directive text, p_blocked text, p_source text, p_line integer, p_ua text)
  RETURNS void
  LANGUAGE sql
@@ -1309,6 +1342,20 @@ AS $function$
 $function$
 ;
 -- acl: postgres=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.delete_my_car(p_doc text, p_reason text DEFAULT NULL::text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare d text;
+begin
+  perform set_config('r500.delete_reason', coalesce(left(p_reason, 20), ''), true);
+  delete from public.cars where document_id = p_doc and owner_user_id = (select auth.uid()) returning document_id into d;
+  return d;
+end $function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.equipment_item_rates()
  RETURNS TABLE(item_id bigint, code text, category text, name text, always_count bigint, occasional_count bigint, loaded_count bigint, total_records bigint, load_rate numeric)
@@ -1629,20 +1676,19 @@ $function$
 CREATE OR REPLACE FUNCTION public.get_next_doc_id()
  RETURNS text
  LANGUAGE plpgsql
- SET search_path TO 'public'
+ SECURITY DEFINER
+ SET search_path TO ''
 AS $function$
-DECLARE
-    next_num INTEGER;
-BEGIN
-    -- DOC_ の後の数字だけを取り出して最大値を探す
-    SELECT COALESCE(MAX(CAST(SUBSTRING(document_id FROM 5) AS INTEGER)), 0) + 1
-    INTO next_num
-    FROM cars
-    WHERE document_id LIKE 'DOC_%';
-    
-    RETURN 'DOC_' || next_num;
-END;
-$function$
+declare next_num integer;
+begin
+  select coalesce(max(substring(x from 5)::integer), 0) + 1 into next_num
+    from (select document_id as x from public.cars
+          union all select document_id from private.car_deletions
+          union all select document_id from private.car_trash
+          union all select car_id from public.car_history) u
+   where x ~ '^DOC_[0-9]+$';
+  return 'DOC_' || next_num;
+end $function$
 ;
 -- acl: =X/postgres postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
@@ -2106,6 +2152,30 @@ $function$
 ;
 -- acl: =X/postgres postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.mark_car_deletions_notified(p_ids bigint[])
+ RETURNS integer
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with u as (update private.car_deletions set notified_at = now() where id = any(p_ids) and notified_at is null returning 1)
+  select count(*)::integer from u
+$function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.mark_car_trash_files_done(p_ids bigint[])
+ RETURNS integer
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with u as (update private.car_trash_files set done_at = now() where id = any(p_ids) and done_at is null returning 1)
+  select count(*)::integer from u
+$function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.mark_event_notification_sent(p_event_id text)
  RETURNS void
  LANGUAGE plpgsql
@@ -2145,6 +2215,20 @@ AS $function$
 $function$
 ;
 -- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.my_trash()
+ RETURNS TABLE(document_id text, car_type text, display_name text, deleted_at timestamp with time zone, purge_after timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select t.document_id, t.car_type, t.display_name, t.deleted_at, t.purge_after
+    from private.car_trash t
+   where t.owner_id = (select auth.uid()) and t.purge_after > now()
+   order by t.deleted_at desc
+$function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.owner_articles_guard()
  RETURNS trigger
@@ -2330,6 +2414,33 @@ AS $function$ select exists (select 1 from paint_posts where thumb_path = p_name
 ;
 -- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.purge_car_trash()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare n integer;
+begin
+  with d as (delete from private.car_trash where purge_after <= now() returning document_id, snapshot),
+  f as (
+    insert into private.car_trash_files (document_id, kind, ref)
+    select d.document_id, 'firebase', m[1]
+      from d, regexp_matches(d.snapshot::text, '(https://firebasestorage\.googleapis\.com/[^"\\\s]+)', 'g') m
+    union
+    select d.document_id, 'event_member', p ->> 'path'
+      from d, jsonb_array_elements(coalesce(d.snapshot -> 'public.event_member_photos', '[]'::jsonb)) p
+     where coalesce(p ->> 'path', '') <> ''
+    on conflict (kind, ref) do nothing
+    returning 1)
+  update private.car_deletions c set purged_at = now()
+    from d where c.document_id = d.document_id and c.purged_at is null and c.restored_at is null;
+  get diagnostics n = row_count;
+  return n;
+end $function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.report_daily_logins(days integer DEFAULT 30)
  RETURNS json
  LANGUAGE sql
@@ -2379,6 +2490,48 @@ AS $function$
 $function$
 ;
 -- acl: postgres=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.restore_my_car(p_doc text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  tr private.car_trash;
+  s record;
+  r record;
+begin
+  select * into tr from private.car_trash
+   where document_id = p_doc and owner_id = (select auth.uid()) and purge_after > now()
+   for update;
+  if not found then raise exception 'trash not found' using errcode = 'P0002'; end if;
+  if exists (select 1 from public.cars c where c.document_id = p_doc) then raise exception 'already restored' using errcode = '23505'; end if;
+
+  for s in select * from private.car_snapshot_spec() loop
+    execute format('alter table %s disable trigger user', s.t);
+  end loop;
+  for s in select * from private.car_snapshot_spec() loop
+    for r in select value from jsonb_array_elements(coalesce(tr.snapshot -> s.t, '[]'::jsonb)) loop
+      begin
+        execute format('insert into %s overriding system value select * from jsonb_populate_record(null::%s, $1) on conflict do nothing', s.t, s.t)
+          using r.value;
+      exception when foreign_key_violation then
+        if s.t = 'public.cars' then raise; end if;
+      end;
+    end loop;
+  end loop;
+  for s in select * from private.car_snapshot_spec() loop
+    execute format('alter table %s enable trigger user', s.t);
+  end loop;
+
+  delete from private.car_trash where document_id = p_doc;
+  update private.car_deletions set restored_at = now(), notified_at = null
+   where document_id = p_doc and restored_at is null and purged_at is null;
+  return p_doc;
+end $function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.set_updated_at()
  RETURNS trigger
@@ -2543,6 +2696,7 @@ $function$
 -- ===== triggers =====
 CREATE TRIGGER car_history_after_insert AFTER INSERT ON public.cars FOR EACH ROW EXECUTE FUNCTION car_history_on_insert();
 CREATE TRIGGER car_history_after_update AFTER UPDATE ON public.cars FOR EACH ROW EXECUTE FUNCTION car_history_on_update();
+CREATE TRIGGER cars_to_trash BEFORE DELETE ON public.cars FOR EACH ROW EXECUTE FUNCTION private.car_to_trash();
 CREATE TRIGGER tr_calculate_display_names BEFORE INSERT OR UPDATE ON public.cars FOR EACH ROW EXECUTE FUNCTION handle_car_display_names();
 CREATE TRIGGER tr_lower_email BEFORE INSERT OR UPDATE ON public.cars FOR EACH ROW EXECUTE FUNCTION handle_lower_email();
 CREATE TRIGGER tr_set_doc_id BEFORE INSERT ON public.cars FOR EACH ROW EXECUTE FUNCTION trigger_set_doc_id();
