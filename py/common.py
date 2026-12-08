@@ -35,6 +35,17 @@ REPLY_TO_EMAIL = "registro500giappone@gmail.com"
 ADMIN_EMAIL = "registro500giappone@gmail.com"
 SITE = "https://www.registro500.com"
 
+
+def with_utm(url, source, medium="email"):
+    """自サイトのリンクの末尾に計測の印（utm_source / utm_medium）を足す。
+    すでに ? や # がある URL を壊さない（# の前に入れ、? があれば & でつなぐ）。
+    自サイト以外の URL・すでに utm_source が付いた URL はそのまま返す。"""
+    if not url.startswith(SITE) or "utm_source=" in url:
+        return url
+    base, hash_, frag = url.partition("#")
+    sep = "&" if "?" in base else "?"
+    return f"{base}{sep}utm_source={source}&utm_medium={medium}" + (hash_ + frag)
+
 _TIMEOUT = 40
 
 

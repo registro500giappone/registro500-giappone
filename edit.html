@@ -974,11 +974,11 @@
             // 登録完了メール。宛先はサーバー側が docId から引くので渡さない。
             // 旧実装は mode:'no-cors' で投げっぱなしにしており、GAS側に分岐が無く
             // 落ちていたことに誰も気づけなかった。失敗はコンソールに残す。
-            fetch('/api/thanks', {
+            supabaseClient.auth.getSession().then(({ data: { session } }) => fetch('/api/thanks', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token || ''}` },
               body: JSON.stringify({ docId: finalDocId })
-            }).then(async res => {
+            })).then(async res => {
               if (!res.ok) console.error('サンクスメール送信に失敗:', res.status, await res.text());
             }).catch(err => console.error('サンクスメール送信に失敗:', err));
             // GA4: 新規登録完了（獲得ファネルのゴール）。GA4管理画面で「キーイベント」に指定する
@@ -1313,9 +1313,10 @@
           tmp.width = _origImg.width; tmp.height = _origImg.height;
           tmp.getContext('2d').drawImage(_origImg, 0, 0);
           const b64 = tmp.toDataURL('image/jpeg', 0.85).split(',')[1];
+          const { data: { session: _sess } } = await supabaseClient.auth.getSession();
           const resp = await fetch(`${SUPABASE_URL}/functions/v1/detect-license-plate`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${_sess?.access_token || ''}` },
             body: JSON.stringify({ imageBase64: b64, width: _origImg.width, height: _origImg.height })
           });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
