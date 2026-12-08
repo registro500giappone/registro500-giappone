@@ -1,5 +1,5 @@
 -- database_schema.sql ―― 本番 Supabase（public スキーマ）の写し
--- 生成: 2026-12-08 16:28 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
+-- 生成: 2026-12-09 08:59 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
 -- ⚠️ 手で編集しない。スキーマを変えたら migration を当ててから再生成する。
 -- ⚠️ そのまま流して復元する用途ではない（依存順・GRANT・storage/auth スキーマは含まない）。読むための資料。
 
@@ -2224,7 +2224,7 @@ CREATE OR REPLACE FUNCTION public.my_trash()
 AS $function$
   select t.document_id, t.car_type, t.display_name, t.deleted_at, t.purge_after
     from private.car_trash t
-   where t.owner_id = (select auth.uid()) and t.purge_after > now()
+   where t.owner_id = (select auth.uid()) and t.purge_after > now() and t.by_owner
    order by t.deleted_at desc
 $function$
 ;
@@ -2503,7 +2503,7 @@ declare
   r record;
 begin
   select * into tr from private.car_trash
-   where document_id = p_doc and owner_id = (select auth.uid()) and purge_after > now()
+   where document_id = p_doc and owner_id = (select auth.uid()) and purge_after > now() and by_owner
    for update;
   if not found then raise exception 'trash not found' using errcode = 'P0002'; end if;
   if exists (select 1 from public.cars c where c.document_id = p_doc) then raise exception 'already restored' using errcode = '23505'; end if;
@@ -3048,12 +3048,15 @@ create policy spots_select_policy on public.spots as permissive for SELECT to pu
 create policy spots_update_policy on public.spots as permissive for UPDATE to public
   using (((auth.uid() = owner_user_id) OR is_admin()))
   with check (((auth.uid() = owner_user_id) OR is_admin()));
-create policy user_relations_delete_policy on public.user_relations as permissive for DELETE to public
-  using ((user_id = (auth.jwt() ->> 'email'::text)));
-create policy user_relations_insert_policy on public.user_relations as permissive for INSERT to public
-  with check ((auth.uid() IS NOT NULL));
-create policy user_relations_select_policy on public.user_relations as permissive for SELECT to public
-  using (true);
+create policy user_relations_delete_policy on public.user_relations as permissive for DELETE to authenticated
+  using ((user_id = (auth.uid())::text));
+create policy user_relations_insert_policy on public.user_relations as permissive for INSERT to authenticated
+  with check ((user_id = (auth.uid())::text));
+create policy user_relations_select_policy on public.user_relations as permissive for SELECT to authenticated
+  using ((user_id = (auth.uid())::text));
+create policy user_relations_update_policy on public.user_relations as permissive for UPDATE to authenticated
+  using ((user_id = (auth.uid())::text))
+  with check ((user_id = (auth.uid())::text));
 create policy "Allow select for all" on public.user_selections as permissive for SELECT to public
   using (true);
 create policy "public read vehicles" on public.vehicles as permissive for SELECT to public
