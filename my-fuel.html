@@ -176,6 +176,29 @@
     .mine .bd.sus { color: var(--warn); }
     .mine .nt { font-size: .8rem; color: var(--text-sub); word-break: break-word; }
     .mine .acts { display: flex; gap: 8px; margin-top: 6px; }
+    .mine-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .mine-head h2 { margin: 0; }
+    .mine-head .btn-sub { flex: none; }
+    /* 区間の燃費（旅行など、選んだ2回の給油のあいだ） */
+    .range { position: sticky; top: 0; z-index: 5; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: .88rem; }
+    .range .ttl { font-weight: 700; }
+    .range.has-res { position: static; }
+    .range .res { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0 4px; }
+    .range .res .main { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .range .res .main em { font-style: normal; font-size: .75rem; color: var(--text-sub); }
+    .range .res div { background: var(--card-bg); border-radius: 8px; padding: 4px 8px; }
+    .range .res span { display: block; font-size: .7rem; color: var(--text-sub); }
+    .range .res strong { display: block; font-size: 1rem; white-space: nowrap; }
+    .range .res .main strong { font-size: 1.5rem; color: var(--accent); }
+    .range .res .main span { display: inline; }
+    .range .err { color: var(--danger); margin: 6px 0 0; }
+    .range small { display: block; color: var(--text-sub); font-size: .75rem; margin-top: 4px; line-height: 1.5; }
+    .range .acts { display: flex; gap: 8px; margin-top: 8px; }
+    .mine.pick { cursor: pointer; padding-left: 8px; padding-right: 8px; margin: 0 -8px; }
+    .mine.pick:hover { background: var(--bg-main); }
+    .mine.in-range { background: var(--accent-soft); }
+    .mine.end-pt { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+    .mine .pt { font-size: .72rem; font-weight: 700; color: var(--accent); margin-left: 8px; }
     .csv-box > * + * { margin-top: 8px; }
     .csv-box .btn-sub { display: block; width: 100%; text-align: center; }
     /* 背の低い画面（iPhone SE など）では余白を詰めて、油種の行まで最初の画面に入れる */
@@ -284,7 +307,11 @@
     </form>
 
     <div class="card" id="mineCard" style="margin-top:14px">
-      <h2>これまでの給油<span id="mineCount"></span></h2>
+      <div class="mine-head">
+        <h2>これまでの給油<span id="mineCount"></span></h2>
+        <button type="button" class="btn-sub hidden" id="rangeBtn">区間の燃費</button>
+      </div>
+      <div class="range hidden" id="rangeBox" role="status"></div>
       <div id="mineList"><p class="lead">読み込み中…</p></div>
       <button type="button" class="btn-sub hidden" id="moreBtn" style="margin-top:4px;width:100%;"></button>
       <details class="fold" id="csvFold">
@@ -413,7 +440,7 @@
     if (editing) return editing.car_id;
     return myCars.length ? $('carSel').value : null;
   }
-  $('carSel').addEventListener('change', () => { updateProxyBanner(); hideDone(); showAll = false; loadMine(); });
+  $('carSel').addEventListener('change', () => { updateProxyBanner(); hideDone(); showAll = false; endPick(); loadMine(); });
 
   // ── 確かめる印（読み違い・記録漏れの見落とし防止。保存は止めない） ──
   function flag(id, inputId, text) {
@@ -851,6 +878,8 @@
     host.textContent = '';
     $('mineCount').textContent = recs.length ? '（' + recs.length + '件）' : '';
     $('csvBtn').classList.toggle('hidden', !recs.length);
+    $('rangeBtn').classList.toggle('hidden', recs.length < 2);
+    if (recs.length < 2 && picking) endPick();
     const more = $('moreBtn');
     more.classList.add('hidden');
     if (!recs.length) { host.appendChild(el('p', 'lead', 'まだ記録はありません。')); return; }
@@ -862,16 +891,25 @@
       more.textContent = 'もっと見る（残り' + (sorted.length - shown.length) + '件）';
       more.classList.remove('hidden');
     }
+    const [lo, hi] = rangeEnds();
     for (const r of shown) {
       const row = el('div', 'mine');
       const dt = el('div', 'dt', F.fmtDate(r.fill_date));
       if (!r.is_public) dt.appendChild(el('span', 'tag', '🔒 非公開'));
       row.appendChild(dt);
+      if (picking) {
+        // 区間を選んでいる間は、行を押して選ぶ（直す・消すは出さない）
+        row.classList.add('pick');
+        if (lo && (r.id === lo.id || (hi && r.id === hi.id))) { row.classList.add('end-pt'); dt.appendChild(el('span', 'pt', r.id === lo.id && hi ? '◀ 最初の給油' : r.id === lo.id ? '◀ ここから' : '◀ 最後の給油')); }
+        else if (lo && hi && byDate(r, lo) > 0 && byDate(r, hi) < 0) row.classList.add('in-range');
+        row.addEventListener('click', () => pickRow(r));
+      }
       const e = eco.byId[r.id];
       const bd = el('div', 'bd', F.lineParts(r, e).join('　') + (costs[r.id] != null ? '　' + costs[r.id].toLocaleString('ja-JP') + '円' : ''));
       if (e && e.suspect) bd.classList.add('sus');
       row.appendChild(bd);
       if (r.note) row.appendChild(el('div', 'nt', r.note));
+      if (picking) { host.appendChild(row); continue; }
       const acts = el('div', 'acts');
       const edit = el('button', 'btn-sub', '直す'); edit.type = 'button';
       edit.addEventListener('click', () => startEdit(r, costs[r.id]));
@@ -894,6 +932,69 @@
     }
   }
   $('moreBtn').addEventListener('click', () => { showAll = true; renderMine(lastCosts); });
+
+  // ── 区間の燃費：一覧から最初と最後の給油を押すと、そのあいだの燃費を満タン法で出す（旅行など・保存はしない） ──
+  let picking = false, pickA = null, pickB = null;
+  function byDate(a, b) { return a.fill_date !== b.fill_date ? (a.fill_date < b.fill_date ? -1 : 1) : a.odometer_km - b.odometer_km; }
+  function rangeEnds() {
+    if (!pickA) return [null, null];
+    if (!pickB) return [pickA, null];
+    return byDate(pickA, pickB) <= 0 ? [pickA, pickB] : [pickB, pickA];
+  }
+  function endPick() { picking = false; pickA = pickB = null; $('rangeBox').classList.add('hidden'); $('rangeBtn').textContent = '区間の燃費'; }
+  $('rangeBtn').addEventListener('click', () => {
+    if (picking) { endPick(); renderMine(lastCosts); return; }
+    picking = true; pickA = pickB = null; $('rangeBtn').textContent = 'やめる';
+    renderRange(); renderMine(lastCosts);
+    track('fuel_range', { step: 'open' });
+  });
+  function pickRow(r) {
+    if (!pickA || pickB) { pickA = r; pickB = null; }
+    else if (r.id === pickA.id) pickA = null;
+    else pickB = r;
+    renderRange(); renderMine(lastCosts);
+    if (pickB) $('mineCard').scrollIntoView({ behavior: 'smooth', block: 'start' });   // 結果は一覧の上に出る
+  }
+  function renderRange() {
+    const box = $('rangeBox'); box.textContent = ''; box.classList.remove('hidden', 'has-res');
+    const [lo, hi] = rangeEnds();
+    const btn = (t, fn) => { const b = el('button', 'btn-sub', t); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    if (!lo) {
+      box.append(el('div', 'ttl', '最初の給油を押してください'), el('small', null, '例：旅行に出る前に満タンにした給油。下の一覧から選びます。'));
+      return;
+    }
+    if (!hi) {
+      box.append(el('div', 'ttl', shortDate(lo.fill_date) + 'から。最後の給油を押してください'), el('small', null, '例：帰ってきて満タンにした給油。'));
+      return;
+    }
+    const asc = recs.slice().sort(byDate);
+    const i0 = asc.findIndex(r => r.id === lo.id), i1 = asc.findIndex(r => r.id === hi.id);
+    const span = asc.slice(i0, i1 + 1), after = span.slice(1);
+    let km = 0; for (let i = 1; i < span.length; i++) km += F.diffKm(span[i - 1].odometer_km, span[i].odometer_km);
+    const liters = after.reduce((t, r) => t + Number(r.liters), 0);
+    const yenRows = after.filter(r => lastCosts[r.id] != null), yen = yenRows.reduce((t, r) => t + lastCosts[r.id], 0);
+    const days = Math.round((new Date(hi.fill_date + 'T00:00:00') - new Date(lo.fill_date + 'T00:00:00')) / 86400000) + 1;
+    box.classList.add('has-res');
+    box.appendChild(el('div', 'ttl', shortDate(lo.fill_date) + '〜' + shortDate(hi.fill_date) + '（' + days + '日間）'));
+    const bad = !lo.full_tank ? '最初の給油が「継ぎ足し」なので、燃費を出せません。満タンにした給油を選んでください。'
+      : !hi.full_tank ? '最後の給油が「継ぎ足し」なので、燃費を出せません。満タンにした給油を選んでください。'
+      : !(km > 0 && liters > 0) ? '走行距離が前の給油より小さくなっています。記録の数字を確かめてください。' : '';
+    if (bad) { box.appendChild(el('p', 'err', bad)); }
+    else {
+      const kmpl = km / liters, eco = F.economy(recs);
+      const res = el('div', 'res');
+      const cell = (k, v, cls) => { const d = el('div', cls); d.append(el('span', null, k), el('strong', null, v)); return d; };
+      const main = cell('この区間の燃費', F.fmtKmpl(kmpl), 'main');
+      if (eco.avg != null) main.appendChild(el('em', null, 'ふだんの平均 ' + F.fmtKmpl(eco.avg)));
+      res.append(main, cell('走った距離', F.fmtKm(km)), cell('入れた量（' + after.length + '回）', F.fmtL(liters)));
+      res.appendChild(cell(yenRows.length === after.length ? '金額' : '金額（' + yenRows.length + '回分）', yenRows.length ? yen.toLocaleString('ja-JP') + '円' : '―'));
+      box.appendChild(res);
+      if (kmpl > 30) box.appendChild(el('p', 'err', '燃費が高すぎます。あいだの給油の記録が抜けていないか確かめてください。'));
+      box.appendChild(el('small', null, '最初の給油で満タンにしたところから、最後の給油までに入れた量で数えています（最初の給油の量は入りません）。'));
+      track('fuel_range', { step: 'result', fills: after.length });
+    }
+    box.appendChild((() => { const a = el('div', 'acts'); a.append(btn('選び直す', () => { pickA = pickB = null; renderRange(); renderMine(lastCosts); }), btn('終わる', () => { endPick(); renderMine(lastCosts); })); return a; })());
+  }
   function startEdit(r, yen) {
     editing = r;
     $('fDate').value = r.fill_date; $('fKm').value = r.odometer_km; $('fLiters').value = Number(r.liters);
