@@ -50,7 +50,7 @@
     
     .header { text-align: center; margin-bottom: 30px; }
     .header h1 { color: var(--accent); margin-bottom: 5px; }
-    .back-link { color: var(--accent); text-decoration: none; font-weight: bold; }
+    .back-link { color: var(--accent); text-decoration: none; font-weight: bold; display: inline-block; padding: 12px 10px; margin: -12px -10px; }   /* 押せる範囲を広げる（見た目の大きさは同じ） */
 
     .guide-box {
       background: #fff; border-radius: 12px; padding: 20px;
@@ -145,7 +145,7 @@
     .feed-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 0.85rem; }
     .feed-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #ebe4d6; color: #5a5040; font-size: 0.75rem; font-weight: 600; }
     .feed-tag.watch { background: #f3ece0; color: #7a6a4a; }
-    .feed-src { color: var(--accent); text-decoration: underline; }
+    .feed-src { color: var(--accent); text-decoration: underline; display: inline-block; padding: 12px 8px; margin: -12px -8px; }   /* 押せる範囲を広げる */
     .feed-cancel { color: #b3261e; font-weight: bold; margin-right: 6px; }
     .pending-box { margin: 30px 0 10px; background: var(--card-bg); border-radius: 12px; padding: 12px 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
     .pending-box summary { cursor: pointer; font-weight: bold; color: #444; }
@@ -300,7 +300,7 @@
     .calendar-day.is-sat .calendar-day-num { color: #2563eb; }
 
     .calendar-event-dot {
-      display: block; font-size: 0.65rem; line-height: 1.2; padding: 1px 3px;
+      display: block; font-size: 11px; line-height: 1.25; padding: 1px 3px;
       border-radius: 3px; background: var(--accent); color: white; white-space: nowrap;
       overflow: hidden; text-overflow: ellipsis; margin-bottom: 1px;
     }
@@ -314,7 +314,10 @@
       .calendar-grid { grid-template-columns: repeat(7, minmax(44px, 1fr)); min-width: 308px; }
       .calendar-day { min-height: 44px; padding: 2px; }
       .calendar-day-num { font-size: 0.7rem; }
-      .calendar-event-dot { font-size: 0.55rem; padding: 0 2px; }
+      .calendar-event-dot { font-size: 11px; padding: 0 2px; }
+      /* 右下の固定ボタン（＋・上へ）が一覧の文字に重ならないよう、カードの右に余白をとり、末尾にも余白を足す */
+      body { padding-bottom: 190px; }
+      .event-card.slim, .event-card.feed, .event-card.has-fav { padding-right: 68px; }
     }
 
     /* ダークモード */
@@ -372,6 +375,18 @@
       .calendar-nav-btn { border-color: #403a30; color: #7fb894; }
       .calendar-nav-btn:hover { background: #7fb894; color: #1a1714; border-color: #7fb894; }
       .calendar-month-label { color: #ece6d9; }
+      /* 暗い地でも読める明るさ（4.5:1以上） */
+      .calendar-day.is-sun .calendar-day-num { color: #ff8fa3; }
+      .calendar-day.is-sat .calendar-day-num { color: #8ab4ff; }
+      .calendar-event-dot { color: #1a1714; }
+      .calendar-event-dot.feed-dot { background: #a9b0ba; }
+      .calendar-event-dot.past-dot { background: #9a9283; }
+      .feed-meta, .feed-sub, .pending-item small, .pending-box summary, details.past-box > summary { color: #bdb3a1; }
+      .feed-tag.watch { background: #3a342a; color: #c9bfae; }
+      .feed-cancel { color: #ff9a90; }
+      .fav-star { color: #bdb3a1; }
+      .fav-star[aria-pressed="true"] { color: var(--accent); }
+      .pending-item { border-top-color: #403a30; }
     }
   </style>
   <!-- 左下「一つ前に戻る」（ホーム画面起動時のみ）／右下「先頭へ」の浮かぶボタン -->
