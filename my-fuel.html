@@ -2,10 +2,10 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>お手軽！給油の記録 | Registro500 Giappone</title>
+  <title>お任せ給油記録 | Registro500 Giappone</title>
   <meta name="description" content="レシートとメーターを撮るだけで、給油と燃費を記録できます。">
   <link rel="canonical" href="https://www.registro500.com/my-fuel">
-  <meta property="og:title" content="お手軽！給油の記録">
+  <meta property="og:title" content="お任せ給油記録">
   <meta property="og:description" content="レシートとメーターを撮るだけで、給油と燃費を記録できます。">
   <meta property="og:url" content="https://www.registro500.com/my-fuel">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -111,9 +111,24 @@
     .shots { display: flex; flex-wrap: wrap; gap: 6px; flex: none; max-width: 60%; }
     .shot { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; }
     .shot img { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: var(--border-soft); cursor: zoom-in; }
-    .shots:has(.big) { max-width: 100%; flex: 1; }
-    .shot.big { width: 100%; }
-    .shot.big img { width: 100%; height: auto; max-height: 70vh; object-fit: contain; cursor: zoom-out; }
+    .shot .zoom-mark { position: relative; display: block; line-height: 0; }
+    .shot .zoom-mark::after { content: '🔍'; position: absolute; right: 2px; bottom: 2px; font-size: .7rem; line-height: 1; background: rgba(255,255,255,.85); border-radius: 4px; padding: 1px 2px; }
+    /* 写真の拡大＝画面いっぱい。下にその写真から読んだ数字を並べ、見比べられるように */
+    .viewer { position: fixed; inset: 0; z-index: 200; background: rgba(12,10,8,.96); color: #f3eee4; display: flex; flex-direction: column; }
+    .viewer-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px; font-size: .8rem; color: #cfc6b6; }
+    .viewer-top button { flex: none; font: inherit; font-size: .9rem; font-weight: 700; color: #fff; background: rgba(255,255,255,.14); border: 0; border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+    .viewer-img { flex: 1; min-height: 0; overflow: auto; display: flex; align-items: center; justify-content: center; }
+    .viewer-img img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; touch-action: pinch-zoom; }
+    .viewer-img.zoom { display: block; }
+    .viewer-img.zoom img { max-width: none; max-height: none; width: 250%; cursor: zoom-out; }
+    .viewer-vals { margin: 0; padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px)); background: #221e19; border-top: 1px solid #3a342b; }
+    .viewer-vals .hd { font-size: .75rem; color: #cfc6b6; margin: 0 0 6px; }
+    .viewer-vals .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+    .viewer-vals .it { background: #2e2922; border-radius: 8px; padding: 4px 8px; }
+    .viewer-vals .it span { display: block; font-size: .68rem; color: #a99f8e; }
+    .viewer-vals .it strong { display: block; font-size: 1rem; color: #fff; white-space: nowrap; }
+    .viewer-vals .none { font-size: .85rem; color: #f0b3a6; margin: 0; }
+    body.viewer-open { overflow: hidden; }
     .shot .cap { font-size: .68rem; color: var(--text-sub); text-align: center; line-height: 1.3; }
     .shot .cap.err { color: var(--danger); }
     .st { font-size: .8rem; margin: 0; line-height: 1.5; flex: 1; min-width: 0; }
@@ -138,6 +153,7 @@
     .sum > div { flex: 1; min-width: 0; background: var(--card-bg); border: 1px solid var(--border-soft); border-radius: 10px; padding: 5px 10px; }
     .sum .k { display: block; font-size: .7rem; color: var(--text-sub); }
     .sum .v { display: block; font-size: .95rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sum .v .d { font-size: .75rem; font-weight: 400; color: var(--text-sub); margin-left: 6px; }
     .sum .v.soft { font-size: .78rem; font-weight: 400; color: var(--text-sub); white-space: normal; line-height: 1.4; padding-top: 2px; }
     /* 保存した直後の結果（今回の燃費） */
     .done { background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; font-size: .88rem; }
@@ -174,7 +190,7 @@
 <body data-fab-above=".save-bar">
 <div class="page">
   <a href="/" class="back-link">&larr; トップに戻る</a>
-  <h1>⛽ お手軽！給油の記録</h1>
+  <h1>⛽ お任せ給油記録</h1>
   <p class="lead intro" id="intro">レシートとメーターを撮ると、日付・給油量・金額・走行距離を読み取って入れます。確かめて「保存する」を押すだけです。燃費は満タン法で数えます。</p>
 
   <div id="stateLoading" class="lead">確認中…</div>
@@ -289,6 +305,12 @@
   </div>
 </div>
 
+<div class="viewer hidden" id="viewer" role="dialog" aria-modal="true" aria-label="撮った写真">
+  <div class="viewer-top"><span id="viewerHint">写真を押すと拡大します</span><button type="button" id="viewerClose">閉じる ✕</button></div>
+  <div class="viewer-img" id="viewerImgBox"><img id="viewerImg" alt="撮った写真"></div>
+  <div class="viewer-vals" id="viewerVals"></div>
+</div>
+
 <script>
 (function () {
   const TANK_HINT_L = 25;      // 500・126 のタンクは約21L＝これを超えたら印
@@ -340,7 +362,7 @@
   // 保存した直後の結果。次の操作を始めたら消す
   function hideDone() { $('doneBox').classList.add('hidden'); }
   function showDone(nodes) { const b = $('doneBox'); b.textContent = ''; b.append(...nodes); b.classList.remove('hidden'); }
-  function shortDate(s) { const [y, m, d] = s.split('-'); return (Number(y) === new Date().getFullYear() ? '' : y + '/') + Number(m) + '/' + Number(d); }
+  function shortDate(s) { const [y, m, d] = s.split('-'); return (Number(y) === new Date().getFullYear() ? '' : y + '年') + Number(m) + '月' + Number(d) + '日'; }
 
   // 上の要約＝平均燃費と前回の給油（記録が無い人には使い方の説明を出す）
   function renderSummary() {
@@ -352,9 +374,9 @@
     const eco = F.economy(recs);
     let last = null;
     for (const r of recs) if (!last || r.fill_date > last.fill_date || (r.fill_date === last.fill_date && r.odometer_km > last.odometer_km)) last = r;
-    const cell = (k, v, soft) => { const d = el('div'); d.append(el('span', 'k', k), el('span', 'v' + (soft ? ' soft' : ''), v)); return d; };
+    const cell = (k, v, soft, sub) => { const d = el('div'), sv = el('span', 'v' + (soft ? ' soft' : ''), v); if (sub) sv.appendChild(el('span', 'd', sub)); d.append(el('span', 'k', k), sv); return d; };
     box.append(eco.avg != null ? cell('平均燃費（' + eco.sections + '区間）', F.fmtKmpl(eco.avg)) : cell('平均燃費', '満タンの記録が2回そろうと出ます', true),
-      cell('前回の給油', shortDate(last.fill_date) + '・' + F.fmtKm(last.odometer_km)));
+      cell('前回の給油', F.fmtKm(last.odometer_km), false, shortDate(last.fill_date)));
     box.classList.remove('hidden');
   }
 
@@ -503,10 +525,12 @@
     summarize();
   });
   async function readOne(f, of) {
-    const box = el('div', 'shot'), img = el('img'), cap = el('span', 'cap', '読み取り中…');
-    img.alt = '撮った写真'; img.title = '押すと大きくなります';
-    img.addEventListener('click', () => box.classList.toggle('big'));
-    box.append(img, cap);
+    const box = el('div', 'shot'), img = el('img'), cap = el('span', 'cap', '読み取り中…'), wrap = el('span', 'zoom-mark');
+    let got = null;   // この写真から読めた数字（拡大したときに並べる）
+    img.alt = '撮った写真'; img.title = '押すと大きく表示して、読み取った数字と見比べられます';
+    img.addEventListener('click', () => openViewer(img.src, got, cap.textContent));
+    wrap.appendChild(img);
+    box.append(wrap, cap);
     $('shots').appendChild(box);
     setShot((isHeic(f) ? '写真を変換しています（iPhoneの写真は少し時間がかかります）…' : '写真を読み込んでいます…') + of);
     try {
@@ -528,6 +552,7 @@
         track('fuel_read', { result: 'error_' + res.status });
         return;
       }
+      got = out.reading || {};
       cap.textContent = applyReading(out.reading);
       if (cap.textContent === '数字なし') cap.classList.add('err');
     } catch (err) {
@@ -537,6 +562,36 @@
       track('fuel_read', { result: 'error' });
     }
   }
+  // 写真を画面いっぱいに出し、その写真から読んだ数字を並べる（読み違いがないか見比べるため）
+  function openViewer(src, r, capText) {
+    if (!src) return;
+    $('viewerImg').src = src;
+    $('viewerImgBox').classList.remove('zoom'); $('viewerHint').textContent = '写真を押すと拡大します';
+    const host = $('viewerVals'); host.textContent = '';
+    r = r || {};
+    const items = [['給油した日', r.date && F.fmtDate(r.date)], ['走行距離', r.odometer_km != null && F.fmtKm(r.odometer_km)],
+      ['給油量', r.liters != null && F.fmtL(r.liters)], ['金額', r.total_yen != null && Number(r.total_yen).toLocaleString('ja-JP') + '円'],
+      ['油種', r.fuel && F.FUEL_LABEL[r.fuel]]].filter(x => x[1]);
+    if (items.length) {
+      host.appendChild(el('p', 'hd', 'この写真から読み取った数字（違っていたら、閉じて欄を直してください）'));
+      const g = el('div', 'grid');
+      items.forEach(([k, v]) => { const it = el('div', 'it'); it.append(el('span', null, k), el('strong', null, v)); g.appendChild(it); });
+      host.appendChild(g);
+    } else host.appendChild(el('p', 'none', capText === '読み取り中…' ? '読み取り中です。' : 'この写真からは数字を読み取れませんでした。'));
+    $('viewer').classList.remove('hidden');
+    document.body.classList.add('viewer-open');
+    $('viewerClose').focus();
+    track('fuel_photo_view');
+  }
+  function closeViewer() { $('viewer').classList.add('hidden'); document.body.classList.remove('viewer-open'); }
+  $('viewerClose').addEventListener('click', closeViewer);
+  // 写真を押すと拡大（メーターの細かい数字用）、もう一度押すと元の大きさ
+  $('viewerImg').addEventListener('click', () => {
+    const z = $('viewerImgBox').classList.toggle('zoom');
+    $('viewerHint').textContent = z ? '指でずらして見られます。もう一度押すと元の大きさ' : '写真を押すと拡大します';
+  });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('viewer').classList.contains('hidden')) closeViewer(); });
+
   // 読めた値を欄に入れ、写真の下に出す短い名前（レシート／メーター）を返す
   function applyReading(r) {
     r = r || {};
@@ -557,7 +612,7 @@
     } else if (need.length) {
       setShot('あと' + need.map(x => x[1]).join('と') + 'が読めていません。' + need.map(x => x[2]).join('と') + 'の写真をもう1枚撮るか、手で入れてください。', 'err');
     } else {
-      setShot('読み取りました。色の付いた欄を確かめて「保存する」を押してください。' + (readSet.has('date') ? '' : '（日付はレシートから読めなかったので今日のままです）'), 'ok');
+      setShot('読み取りました。写真を押すと、読み取った数字と見比べられます。確かめて「保存する」を押してください。' + (readSet.has('date') ? '' : '（日付はレシートから読めなかったので今日のままです）'), 'ok');
     }
     $('shootLabel').textContent = need.length && readSet.size ? '📷 もう1枚撮る（' + need.map(x => x[2]).join('と') + '）' : '📷 撮り直す・もう1枚足す';
     $('shootRow').classList.add('compact');
@@ -636,7 +691,7 @@
     const small = t => el('small', null, t);
     let nodes;
     if (wasEdit) nodes = ['直しました。'];
-    else if (e && !e.suspect) nodes = ['保存しました。今回の燃費', el('span', 'big', F.fmtKmpl(e.kmpl)), small('前回の満タンから ' + F.fmtKm(e.km) + '・' + F.fmtL(e.liters))];
+    else if (e && !e.suspect) nodes = ['保存しました。今回の燃費', el('span', 'big', F.fmtKmpl(e.kmpl)), small('前回の満タンから ' + F.fmtKm(e.km) + ' を ' + F.fmtL(e.liters) + ' で走りました')];
     else if (e) nodes = ['保存しました。', small('前回の満タンから ' + F.fmtKm(e.km) + ' 走ったことになり、燃費が高すぎます。間の給油の記録が抜けていないか確かめてください（この区間は平均に入れません）。')];
     else if (!rec.full_tank) nodes = ['保存しました（継ぎ足し）。', small('次に満タンにしたとき、合わせて燃費を出します。')];
     else nodes = ['保存しました。', small('次に満タンにしたとき、今回からの燃費が出ます。')];
