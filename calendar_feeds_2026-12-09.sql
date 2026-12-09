@@ -1,0 +1,274 @@
+-- calendar_feeds_2026-12-09.sql  カレンダー購読（本人専用の ICS URL）の札の表と、本人の操作の関数（段5）
+-- 適用はローカル PC から（supabase MCP の apply_migration）。⚠️このファイルは書いただけで未適用。
+--
+-- 追加（2026-12-09 決裁）：本人だけの印「☆ お気に入り」（表 event_favorites）もカレンダーに入る。印は人ごと・他人からは見えない。
+--   画面の言葉は「連携」（カレンダーとの連携）。
+--
+-- 決裁（2026-11-24・12-09）：希望者だけ、本人専用の購読 URL（https://registro500giappone.com/cal/<札>.ics）をオンにできる。
+--   中身は本人が参加表明した催し（join・watch 両方）だけ。表明を外す・購読をやめれば次の取得で消える。
+--   札＝暗号論的乱数 24 バイトを base64url（32 文字）。持ち主ごとに1行。
+-- 表は anon・authenticated から読めない。本人の操作は下の4つの関数だけ（security definer・auth.uid() で本人を決める）。
+-- /cal/<札>.ics の Function は公開キーで calendar_feed_events(札) を呼ぶだけ（秘密キーは使わない）。札を知っている人にだけ、
+-- ICS に要る列（催し名・日時・場所・参加か見学か）が返る。メール・本名・ハンドルネームは返さない。last_fetched_at の更新も関数の中。
+--
+-- 取り消し：
+--   drop function if exists public.calendar_feed_events(text);
+--   drop function if exists public.event_favorite_set(text, text, boolean), public.event_favorites_mine();
+--   drop table if exists public.event_favorites;
+--   drop function if exists public.calendar_feed_get(), public.calendar_feed_enable(),
+--                           public.calendar_feed_rotate(), public.calendar_feed_disable();
+--   drop table if exists public.calendar_feeds;
+
+create schema if not exists private;
+revoke all on schema private from public, anon, authenticated;
+
+create table if not exists public.calendar_feeds (
+  token           text primary key,
+  owner_user_id   uuid not null unique references auth.users(id) on delete cascade,
+  created_at      timestamptz not null default now(),
+  last_fetched_at timestamptz
+);
+alter table public.calendar_feeds enable row level security;       -- ポリシーは作らない（service_role だけが読める）
+revoke all on public.calendar_feeds from public, anon, authenticated;
+
+-- 札を作る（24 バイト → base64 は 32 文字・= の詰め物は付かない → 記号だけ URL 用に置き換える）
+create or replace function private.calendar_feed_new_token()
+returns text
+language sql
+volatile
+set search_path = extensions, pg_temp
+as $fn$
+  select translate(encode(extensions.gen_random_bytes(24), 'base64'), '+/', '-_')
+$fn$;
+revoke all on function private.calendar_feed_new_token() from public, anon, authenticated;
+
+-- 自分の札（無ければ null）
+create or replace function public.calendar_feed_get()
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_uid uuid := auth.uid(); v_token text;
+begin
+  if v_uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  select token into v_token from public.calendar_feeds where owner_user_id = v_uid;
+  return v_token;
+end;
+$fn$;
+
+-- 札を作る（あればそのまま返す）。車を登録している人だけ
+create or replace function public.calendar_feed_enable()
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_uid uuid := auth.uid(); v_token text;
+begin
+  if v_uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  select token into v_token from public.calendar_feeds where owner_user_id = v_uid;
+  if v_token is not null then return v_token; end if;
+  if not exists (select 1 from public.cars c where c.owner_user_id = v_uid) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  insert into public.calendar_feeds (token, owner_user_id)
+  values (private.calendar_feed_new_token(), v_uid)
+  on conflict (owner_user_id) do nothing;
+  select token into v_token from public.calendar_feeds where owner_user_id = v_uid;
+  return v_token;
+end;
+$fn$;
+
+-- 札を作り直す（古い URL は使えなくなる）。購読していなければ何もせず null
+create or replace function public.calendar_feed_rotate()
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_uid uuid := auth.uid(); v_token text;
+begin
+  if v_uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  update public.calendar_feeds
+     set token = private.calendar_feed_new_token(), created_at = now(), last_fetched_at = null
+   where owner_user_id = v_uid
+   returning token into v_token;
+  return v_token;
+end;
+$fn$;
+
+-- 購読をやめる（札を消す＝その URL は 404 になる）
+create or replace function public.calendar_feed_disable()
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  delete from public.calendar_feeds where owner_user_id = v_uid;
+end;
+$fn$;
+
+revoke all on function public.calendar_feed_get(), public.calendar_feed_enable(),
+                       public.calendar_feed_rotate(), public.calendar_feed_disable() from public, anon;
+grant execute on function public.calendar_feed_get(), public.calendar_feed_enable(),
+                          public.calendar_feed_rotate(), public.calendar_feed_disable() to authenticated;
+
+-- ☆ お気に入り（本人だけの印）---------------------------------------------------------
+-- 持ち主ごと・催し（events）か全国の行（feed_events）のどちらか一方。表は読めない（本人の操作は下の RPC だけ）。
+-- ⛔印で個別ページを作らない・参加者の一覧や人数に出さない・週刊便り・朝の便に載せない。
+create table if not exists public.event_favorites (
+  id            bigint generated by default as identity primary key,
+  owner_user_id uuid not null references auth.users(id) on delete cascade,
+  event_id      text references public.events(id) on delete cascade,
+  feed_id       text references public.feed_events(id) on delete cascade,
+  created_at    timestamptz not null default now(),
+  constraint event_favorites_one_target check ((event_id is not null)::int + (feed_id is not null)::int = 1),
+  constraint event_favorites_owner_event_key unique (owner_user_id, event_id),
+  constraint event_favorites_owner_feed_key unique (owner_user_id, feed_id)
+);
+alter table public.event_favorites enable row level security;       -- ポリシーなし
+revoke all on public.event_favorites from public, anon, authenticated;
+
+-- 印を付ける／外す。車を持つ人だけ（enable と同じ判定）。全国の行が参加表明で events に格上げ済みなら、その催しの印として付ける。
+create or replace function public.event_favorite_set(p_event_id text, p_feed_id text, p_on boolean)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_uid uuid := auth.uid(); v_event text := p_event_id; v_feed text := p_feed_id;
+begin
+  if v_uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  if (p_event_id is null) = (p_feed_id is null) or p_on is null then raise exception 'invalid target' using errcode = '22023'; end if;
+  if v_event is null then select id into v_event from public.events where feed_id = v_feed; end if;
+  if v_feed is null then select feed_id into v_feed from public.events where id = v_event; end if;
+  if not p_on then
+    delete from public.event_favorites
+     where owner_user_id = v_uid
+       and ((v_event is not null and event_id = v_event) or (v_feed is not null and feed_id = v_feed));
+    return;
+  end if;
+  if not exists (select 1 from public.cars c where c.owner_user_id = v_uid) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if v_event is not null then
+    if not exists (select 1 from public.events where id = v_event) then raise exception 'not found' using errcode = 'P0002'; end if;
+    insert into public.event_favorites (owner_user_id, event_id) values (v_uid, v_event) on conflict do nothing;
+  else
+    if not exists (select 1 from public.feed_events where id = v_feed and row_type = 'event' and status <> 'hidden') then
+      raise exception 'not found' using errcode = 'P0002';
+    end if;
+    insert into public.event_favorites (owner_user_id, feed_id) values (v_uid, v_feed) on conflict do nothing;
+  end if;
+end;
+$fn$;
+
+-- 自分の印の一覧。格上げ済みの全国の行は event_id も付けて返す（画面はどちらの鍵でも照合できる）。hidden の全国の行は返さない
+create or replace function public.event_favorites_mine()
+returns table (event_id text, feed_id text)
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  return query
+    select coalesce(f.event_id, e.id), coalesce(f.feed_id, e2.feed_id)
+      from public.event_favorites f
+      left join public.events e on e.feed_id = f.feed_id
+      left join public.events e2 on e2.id = f.event_id
+      left join public.feed_events fe on fe.id = f.feed_id
+     where f.owner_user_id = v_uid and (fe.id is null or fe.status <> 'hidden');
+end;
+$fn$;
+
+revoke all on function public.event_favorite_set(text, text, boolean), public.event_favorites_mine() from public, anon;
+grant execute on function public.event_favorite_set(text, text, boolean), public.event_favorites_mine() to authenticated;
+
+-- /cal/<札>.ics 用。札から本人の参加表明した催し＋お気に入りを返す（札を知っていることが鍵＝anon にも execute）。
+-- 返り値 { found, events:[{ id, name, start_date, end_date（JST の日付 'YYYY-MM-DD'）, time_text, location, status, kind }] }。
+--   kind＝join／watch／fav。同じ催しに参加表明があれば参加表明だけ（重ねない）。
+--   id＝events の id（格上げ前の全国の行は 'feed-<feed_id>'）＝ICS の UID の元。格上げ後は events 側の id になる。
+--   hidden の全国の行は出さない。削除の猶予中の車は cars から消えているので入らない。
+--   期間＝今日（JST）の 60 日前から先。last_fetched_at は 1 時間以上たっていれば更新。
+create or replace function public.calendar_feed_events(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_uid  uuid;
+  v_last timestamptz;
+  v_cut  date := (now() at time zone 'Asia/Tokyo')::date - 60;
+  v_ev   jsonb;
+begin
+  if p_token is null or p_token !~ '^[A-Za-z0-9_-]{16,64}$' then
+    return jsonb_build_object('found', false, 'events', '[]'::jsonb);
+  end if;
+  select owner_user_id, last_fetched_at into v_uid, v_last from public.calendar_feeds where token = p_token;
+  if not found then
+    return jsonb_build_object('found', false, 'events', '[]'::jsonb);
+  end if;
+  if v_last is null or v_last < now() - interval '1 hour' then
+    update public.calendar_feeds set last_fetched_at = now() where token = p_token;
+  end if;
+
+  select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name, 'start_date', u.sd, 'end_date', u.ed, 'time_text', u.tt,
+                                               'location', u.loc, 'status', u.status, 'kind', u.kind) order by u.sd, u.id), '[]'::jsonb)
+    into v_ev
+    from (
+      select distinct on (a.id) a.*
+        from (
+          -- 参加表明（参加と見に行くの両方なら参加）
+          select e.id, e.event_name as name, 1 as rank,
+                 to_char(e.event_date at time zone 'Asia/Tokyo', 'YYYY-MM-DD') as sd,
+                 to_char(e.event_date_end at time zone 'Asia/Tokyo', 'YYYY-MM-DD') as ed,
+                 case when to_char(e.event_date at time zone 'Asia/Tokyo', 'HH24:MI') <> '00:00'
+                      then to_char(e.event_date at time zone 'Asia/Tokyo', 'HH24:MI') || '〜' end as tt,
+                 e.location as loc, 'active'::text as status,
+                 case when bool_or(p.mode <> 'watch') then 'join' else 'watch' end as kind
+            from public.events e
+            join public.event_participants p on p.event_id = e.id
+            join public.cars c on c.document_id = p.car_id and c.owner_user_id = v_uid
+           where e.event_date is not null
+           group by e.id, e.event_name, e.event_date, e.event_date_end, e.location
+          union all
+          -- お気に入り（events に結べるもの。格上げ済み・重なりで統合済みの全国の行もここ）
+          select e.id, e.event_name, 2,
+                 to_char(e.event_date at time zone 'Asia/Tokyo', 'YYYY-MM-DD'),
+                 to_char(e.event_date_end at time zone 'Asia/Tokyo', 'YYYY-MM-DD'),
+                 case when to_char(e.event_date at time zone 'Asia/Tokyo', 'HH24:MI') <> '00:00'
+                      then to_char(e.event_date at time zone 'Asia/Tokyo', 'HH24:MI') || '〜' end,
+                 e.location, 'active', 'fav'
+            from public.event_favorites f
+            join public.events e on e.id = f.event_id
+                                 or (f.feed_id is not null and e.feed_id = f.feed_id)
+                                 or e.id = (select fe.dup_of from public.feed_events fe where fe.id = f.feed_id and fe.status = 'merged')
+           where f.owner_user_id = v_uid and e.event_date is not null
+          union all
+          -- お気に入り（まだ events になっていない全国の行）
+          select 'feed-' || fe.id, fe.name, 2,
+                 to_char(fe.start_date, 'YYYY-MM-DD'), to_char(fe.end_date, 'YYYY-MM-DD'), nullif(btrim(fe.time_text), ''),
+                 nullif(btrim(concat_ws(' ', fe.prefecture, coalesce(nullif(btrim(fe.venue), ''), nullif(btrim(fe.city), '')))), ''),
+                 case when fe.status = 'cancelled' then 'cancelled' else 'active' end, 'fav'
+            from public.event_favorites f
+            join public.feed_events fe on fe.id = f.feed_id
+           where f.owner_user_id = v_uid and fe.row_type = 'event' and fe.status in ('active', 'cancelled') and fe.start_date is not null
+             and not exists (select 1 from public.events e where e.feed_id = fe.id)
+        ) a
+       where coalesce(a.ed, a.sd) >= to_char(v_cut, 'YYYY-MM-DD')
+       order by a.id, a.rank
+    ) u;
+  return jsonb_build_object('found', true, 'events', v_ev);
+end;
+$fn$;
+revoke all on function public.calendar_feed_events(text) from public;
+grant execute on function public.calendar_feed_events(text) to anon, authenticated;
