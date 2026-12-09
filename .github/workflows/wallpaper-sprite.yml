@@ -52,6 +52,12 @@ jobs:
       - name: 変化があればスプライトを焼き直す
         run: python py/build_wallpaper_sprite.py
 
+      # SNS 共有画像（サイト共通の og:image＝og/garage-ja.jpg）＝スプライトから焼く（2026-12-09）。
+      # スプライトが同じなら出力も同じ＝差分なしでコミットは増えない。失敗しても前日の絵が残るだけ。
+      - name: SNS 共有画像を焼く
+        continue-on-error: true
+        run: python py/build_og_site.py
+
       # トップの車一覧（500・126）の小さな写真＝足りない分だけ焼き、使われなくなった分を消す（2026-11-12）。
       # 焼けていない写真はページ側が元のURLで出すので、ここが失敗してもトップは壊れない＝壁紙のコミットは止めない。
       - name: 一覧用の小さな写真を焼く
@@ -69,7 +75,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add wallpaper/dist/sprite.webp wallpaper/dist/manifest.json card-thumbs
+          git add wallpaper/dist/sprite.webp wallpaper/dist/manifest.json card-thumbs og/garage-ja.jpg
           if git diff --cached --quiet; then
             echo "タイルの変更なし — スキップ"
           else
