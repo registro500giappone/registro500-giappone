@@ -304,7 +304,12 @@ def render(ev, slug, start, end, noindex=False) -> str:
         link_html = (f'    <a class="btn btn-ext" href="{e(ev.get("url"))}" target="_blank" '
                      f'rel="noopener nofollow">詳しい情報を見る</a>\n'
                      f'    <p class="ext-host">{e(host)}</p>')
-    jsonld = json.dumps(build_jsonld(ev, start, end, url), ensure_ascii=False, indent=2)
+    # Google の Event リッチリザルトは location が必須（無いと Search Console が「重大な問題」を出す）。
+    # 会場未発表のイベントに推測の会場は書けないので、会場が決まるまでは構造化データ自体を出さない
+    ld = build_jsonld(ev, start, end, url)
+    jsonld_block = ("" if "location" not in ld else
+                    '<script type="application/ld+json">\n'
+                    + json.dumps(ld, ensure_ascii=False, indent=2) + "\n</script>")
 
     return f"""<!DOCTYPE html>
 <html lang="ja">
@@ -319,7 +324,9 @@ def render(ev, slug, start, end, noindex=False) -> str:
 <meta property="og:title" content="{e(name)}">
 <meta property="og:description" content="{e(summary)}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{SITE_BASE}/og/site-ja.png">
+<meta property="og:image" content="{SITE_BASE}/og/garage-ja.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta property="og:site_name" content="Registro500 Giappone">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/style.css">
@@ -332,9 +339,7 @@ def render(ev, slug, start, end, noindex=False) -> str:
   gtag('js', new Date());
   gtag('config', 'G-27SHHC4JYH');
 </script>
-<script type="application/ld+json">
-{jsonld}
-</script>
+{jsonld_block}
 <style>
   :root {{ --bg-main:#f5f0e6; --card-bg:#fffefb; --accent:#1f5c3d; --text-main:#2e2a24; --sub:#7a705f; --line:#d6c9b0; --nav:#1A1A18; }}
   @media (prefers-color-scheme: dark) {{
@@ -838,7 +843,7 @@ def render_review(live, counts) -> str:
         for ev, slug, start in items:
             n = counts.get(ev["id"], 0)
             # 一覧に細かい住所は出さない（それは個別ページの仕事）。県名が無い登録だけ先頭行を短く。
-            loc = find_prefecture(ev.get("location")) or (ev.get("location") or "").splitlines()[0][:14]
+            loc = find_prefecture(ev.get("location")) or ((ev.get("location") or "").splitlines() or [""])[0][:14]
             out.append(
                 f'<tr><td class="d">{start:%Y/%m/%d}（{"月火水木金土日"[start.weekday()]}）'
                 f'{f"<br><small>{start:%H:%M}〜</small>" if has_time(start) else ""}</td>'

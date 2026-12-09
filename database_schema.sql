@@ -1,5 +1,5 @@
 -- database_schema.sql ―― 本番 Supabase（public スキーマ）の写し
--- 生成: 2026-11-29 16:17 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
+-- 生成: 2026-12-09 08:59 JST  by py/dump_schema.py（DB 関数 schema_snapshot() の出力）
 -- ⚠️ 手で編集しない。スキーマを変えたら migration を当ててから再生成する。
 -- ⚠️ そのまま流して復元する用途ではない（依存順・GRANT・storage/auth スキーマは含まない）。読むための資料。
 
@@ -421,10 +421,12 @@ create table public.event_participants (
   event_id text,
   car_id text,
   handle_name text,
-  created_at timestamp with time zone default now()
+  created_at timestamp with time zone default now(),
+  mode text not null default 'join'::text
 );
 alter table public.event_participants add constraint event_participants_pkey PRIMARY KEY (id);
 alter table public.event_participants add constraint event_participants_event_id_car_id_key UNIQUE (event_id, car_id);
+alter table public.event_participants add constraint event_participants_mode_check CHECK ((mode = ANY (ARRAY['join'::text, 'watch'::text])));
 alter table public.event_participants add constraint event_participants_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE;
 alter table public.event_participants enable row level security;
 
@@ -497,7 +499,8 @@ create table public.events (
   created_at timestamp with time zone default now(),
   event_date_end timestamp with time zone,
   target_car_type character varying(20) not null default 'both'::character varying,
-  prefecture text
+  prefecture text,
+  feed_id text
 );
 alter table public.events add constraint events_pkey PRIMARY KEY (id);
 alter table public.events add constraint check_target_car_type CHECK (((target_car_type)::text = ANY ((ARRAY['both'::character varying, '500'::character varying, '126'::character varying])::text[])));
@@ -562,12 +565,14 @@ create table public.feed_events (
   status text not null default 'active'::text,
   checked_at date,
   created_at timestamp with time zone not null default now(),
-  updated_at timestamp with time zone not null default now()
+  updated_at timestamp with time zone not null default now(),
+  dup_of text,
+  candidate_text text
 );
 alter table public.feed_events add constraint feed_events_pkey PRIMARY KEY (id);
 alter table public.feed_events add constraint feed_events_check CHECK (((row_type = 'pending'::text) OR (start_date IS NOT NULL)));
 alter table public.feed_events add constraint feed_events_row_type_check CHECK ((row_type = ANY (ARRAY['event'::text, 'pending'::text])));
-alter table public.feed_events add constraint feed_events_status_check CHECK ((status = ANY (ARRAY['active'::text, 'cancelled'::text, 'hidden'::text])));
+alter table public.feed_events add constraint feed_events_status_check CHECK ((status = ANY (ARRAY['active'::text, 'cancelled'::text, 'hidden'::text, 'merged'::text])));
 alter table public.feed_events enable row level security;
 
 create table public.fuel_costs (
@@ -812,6 +817,21 @@ alter table public.owner_articles add constraint owner_articles_title_check CHEC
 alter table public.owner_articles add constraint owner_articles_url_check CHECK (((url ~~ 'https://%'::text) AND (char_length(url) <= 1000)));
 alter table public.owner_articles add constraint owner_articles_author_user_id_fkey FOREIGN KEY (author_user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.owner_articles enable row level security;
+
+create table public.owner_notes (
+  id bigint generated always as identity not null,
+  car_id text not null,
+  body text not null,
+  link text,
+  created_at timestamp with time zone not null default now(),
+  seen_at timestamp with time zone
+);
+alter table public.owner_notes add constraint owner_notes_pkey PRIMARY KEY (id);
+alter table public.owner_notes add constraint owner_notes_body_check CHECK (((char_length(body) >= 1) AND (char_length(body) <= 1000)));
+alter table public.owner_notes add constraint owner_notes_link_check CHECK (((link IS NULL) OR ((link ~~ '/%'::text) AND (link !~~ '//%'::text) AND (char_length(link) <= 300))));
+alter table public.owner_notes add constraint owner_notes_car_id_fkey FOREIGN KEY (car_id) REFERENCES cars(document_id) ON DELETE CASCADE;
+alter table public.owner_notes enable row level security;
+comment on table public.owner_notes is '管理人から本人へのひとこと。本人にだけ見える（RLS）。書くのは管理人だけ。';
 
 create table public.owner_tool_amazon_picks (
   tool_id uuid not null,
@@ -1163,6 +1183,7 @@ CREATE INDEX event_member_videos_event_idx ON public.event_member_videos USING b
 CREATE INDEX event_messages_created_idx ON public.event_messages USING btree (created_at);
 CREATE INDEX event_messages_event_idx ON public.event_messages USING btree (event_id, created_at);
 CREATE INDEX idx_event_photos_event_id ON public.event_photos USING btree (event_id);
+CREATE UNIQUE INDEX events_feed_id_key ON public.events USING btree (feed_id) WHERE (feed_id IS NOT NULL);
 CREATE INDEX idx_events_target_car_type ON public.events USING btree (target_car_type);
 CREATE INDEX idx_favorite_spots_favorite_id ON public.favorite_spots USING btree (favorite_id);
 CREATE INDEX idx_favorite_spots_owner ON public.favorite_spots USING btree (owner_document_id);
@@ -1180,6 +1201,7 @@ CREATE INDEX maint_records_tasks_idx ON public.maint_records USING gin (tasks);
 CREATE INDEX idx_news_target_car_type ON public.news USING btree (target_car_type);
 CREATE INDEX owner_articles_car_idx ON public.owner_articles USING btree (car_id, published_on DESC);
 CREATE INDEX owner_articles_new_idx ON public.owner_articles USING btree (created_at DESC) WHERE (NOT is_hidden);
+CREATE INDEX owner_notes_unseen_idx ON public.owner_notes USING btree (car_id) WHERE (seen_at IS NULL);
 CREATE INDEX idx_owner_tool_helpful_car ON public.owner_tool_helpful USING btree (car_id);
 CREATE INDEX idx_owner_tool_users_car ON public.owner_tool_users USING btree (car_id);
 CREATE INDEX idx_owner_tool_users_tool ON public.owner_tool_users USING btree (tool_id);
@@ -1228,6 +1250,18 @@ $function$
 ;
 -- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.car_deletion_notices()
+ RETURNS TABLE(id bigint, document_id text, car_type text, model text, year text, registered_at timestamp with time zone, deleted_at timestamp with time zone, by_owner boolean, reason text, counts jsonb, restored_at timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select d.id, d.document_id, d.car_type, d.model, d.year, d.registered_at, d.deleted_at, d.by_owner, d.reason, d.counts, d.restored_at
+    from private.car_deletions d where d.notified_at is null order by d.deleted_at
+$function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.car_history_on_insert()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -1271,6 +1305,27 @@ $function$
 ;
 -- acl: postgres=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.car_trash_files_pending()
+ RETURNS TABLE(id bigint, document_id text, kind text, ref text)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select f.id, f.document_id, f.kind, f.ref from private.car_trash_files f
+   where f.done_at is null
+     and not (f.kind = 'firebase' and (
+           exists (select 1 from public.cars c where f.ref in (c.photo_main, c.photo_front, c.photo_side, c.photo_rear, c.photo_engine, c.photo_interior, c.photo_steering_cluster))
+        or exists (select 1 from public.car_episodes e where e.cover_url = f.ref or strpos(e.photo_urls::text, f.ref) > 0 or strpos(e.blocks::text, f.ref) > 0)
+        or exists (select 1 from public.owner_tools t where t.photo_url = f.ref)
+        or exists (select 1 from public.maint_photos p where f.ref in (p.url, p.thumb_url))
+        or exists (select 1 from public.event_report_photos p where p.photo_url = f.ref)
+        or exists (select 1 from public.event_community_photos p where p.photo_url = f.ref)))
+     and not (f.kind = 'event_member' and exists (select 1 from public.event_member_photos p where p.path = f.ref))
+   order by f.id
+$function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.csp_report_log(p_page text, p_directive text, p_blocked text, p_source text, p_line integer, p_ua text)
  RETURNS void
  LANGUAGE sql
@@ -1287,6 +1342,20 @@ AS $function$
 $function$
 ;
 -- acl: postgres=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.delete_my_car(p_doc text, p_reason text DEFAULT NULL::text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare d text;
+begin
+  perform set_config('r500.delete_reason', coalesce(left(p_reason, 20), ''), true);
+  delete from public.cars where document_id = p_doc and owner_user_id = (select auth.uid()) returning document_id into d;
+  return d;
+end $function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.equipment_item_rates()
  RETURNS TABLE(item_id bigint, code text, category text, name text, always_count bigint, occasional_count bigint, loaded_count bigint, total_records bigint, load_rate numeric)
@@ -1607,20 +1676,19 @@ $function$
 CREATE OR REPLACE FUNCTION public.get_next_doc_id()
  RETURNS text
  LANGUAGE plpgsql
- SET search_path TO 'public'
+ SECURITY DEFINER
+ SET search_path TO ''
 AS $function$
-DECLARE
-    next_num INTEGER;
-BEGIN
-    -- DOC_ の後の数字だけを取り出して最大値を探す
-    SELECT COALESCE(MAX(CAST(SUBSTRING(document_id FROM 5) AS INTEGER)), 0) + 1
-    INTO next_num
-    FROM cars
-    WHERE document_id LIKE 'DOC_%';
-    
-    RETURN 'DOC_' || next_num;
-END;
-$function$
+declare next_num integer;
+begin
+  select coalesce(max(substring(x from 5)::integer), 0) + 1 into next_num
+    from (select document_id as x from public.cars
+          union all select document_id from private.car_deletions
+          union all select document_id from private.car_trash
+          union all select car_id from public.car_history) u
+   where x ~ '^DOC_[0-9]+$';
+  return 'DOC_' || next_num;
+end $function$
 ;
 -- acl: =X/postgres postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
@@ -1712,6 +1780,93 @@ AS $function$
 $function$
 ;
 -- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.join_feed_event(p_feed_id text, p_car_id text, p_mode text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_f      public.feed_events%rowtype;
+  v_today  date := (now() at time zone 'Asia/Tokyo')::date;
+  v_event  text;
+  v_handle text;
+  v_ms     bigint;
+  v_pref   text;
+  v_loc    text;
+begin
+  if auth.uid() is null or not (public.is_admin() or public.owns_car(p_car_id)) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if p_mode is null or p_mode not in ('join', 'watch') then
+    raise exception 'invalid mode' using errcode = '22023';
+  end if;
+
+  select * into v_f from public.feed_events where id = p_feed_id for update;
+  if not found or v_f.row_type <> 'event' or v_f.start_date is null then
+    raise exception 'feed event not available' using errcode = 'P0001';
+  end if;
+  if coalesce(v_f.end_date, v_f.start_date) < v_today then
+    raise exception 'feed event already ended' using errcode = 'P0001';
+  end if;
+  if (p_mode = 'join' and v_f.can_enter is false) or (p_mode = 'watch' and v_f.can_watch is false) then
+    raise exception 'mode not allowed for this event' using errcode = 'P0001';
+  end if;
+
+  if v_f.status = 'merged' then
+    select id into v_event from public.events where id = v_f.dup_of;
+    if v_event is null then
+      raise exception 'feed event not available' using errcode = 'P0001';
+    end if;
+  elsif v_f.status = 'active' then
+    select id into v_event from public.events where feed_id = p_feed_id;
+    if v_event is null then
+      perform pg_advisory_xact_lock(hashtext('join_feed_event_new_id'));
+      v_ms := floor(extract(epoch from clock_timestamp()) * 1000)::bigint;
+      while exists (select 1 from public.events where id = 'EVT_' || v_ms) loop
+        v_ms := v_ms + 1;
+      end loop;
+      v_event := 'EVT_' || v_ms;
+
+      v_pref := case when v_f.prefecture = '北海道' then '北海道'
+                     else regexp_replace(coalesce(v_f.prefecture, ''), '[都府県]$', '') end;
+      if v_pref = '' or v_pref not in ('北海道','青森','岩手','宮城','秋田','山形','福島','茨城','栃木','群馬','埼玉','千葉',
+          '東京','神奈川','新潟','富山','石川','福井','山梨','長野','岐阜','静岡','愛知','三重','滋賀','京都','大阪','兵庫',
+          '奈良','和歌山','鳥取','島根','岡山','広島','山口','徳島','香川','愛媛','高知','福岡','佐賀','長崎','熊本','大分',
+          '宮崎','鹿児島','沖縄') then
+        v_pref := null;
+      end if;
+      v_loc := coalesce(nullif(btrim(v_f.venue), ''), nullif(btrim(v_f.city), ''));
+      if v_pref is not null and (v_loc is null or position(v_pref in v_loc) = 0) then
+        v_loc := btrim(coalesce(v_f.prefecture, v_pref) || ' ' || coalesce(v_loc, ''));
+      end if;
+
+      insert into public.events (id, owner_id, owner_name, event_name, event_date, event_date_end, location, prefecture,
+                                 fee, url, description, notification_sent, target_car_type, feed_id)
+      values (v_event, null, '全国の情報', v_f.name,
+              (v_f.start_date::timestamp) at time zone 'Asia/Tokyo',
+              case when v_f.end_date is not null and v_f.end_date > v_f.start_date
+                   then (v_f.end_date::timestamp + time '23:59') at time zone 'Asia/Tokyo' end,
+              v_loc, v_pref, v_f.fee,
+              coalesce(nullif(btrim(v_f.official_url), ''), nullif(btrim(v_f.source_url), '')),
+              v_f.summary, true, 'both', p_feed_id);
+    end if;
+    update public.feed_events set status = 'merged', dup_of = v_event, updated_at = now() where id = p_feed_id;
+  else
+    raise exception 'feed event not available' using errcode = 'P0001';
+  end if;
+
+  select handle_name into v_handle from public.cars where document_id = p_car_id;
+  insert into public.event_participants (event_id, car_id, handle_name, mode)
+  values (v_event, p_car_id, coalesce(v_handle, 'オーナー'), p_mode)
+  on conflict (event_id, car_id) do update set mode = excluded.mode;
+
+  return v_event;
+end;
+$function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.link_owner_car()
  RETURNS integer
@@ -1997,6 +2152,30 @@ $function$
 ;
 -- acl: =X/postgres postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.mark_car_deletions_notified(p_ids bigint[])
+ RETURNS integer
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with u as (update private.car_deletions set notified_at = now() where id = any(p_ids) and notified_at is null returning 1)
+  select count(*)::integer from u
+$function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.mark_car_trash_files_done(p_ids bigint[])
+ RETURNS integer
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with u as (update private.car_trash_files set done_at = now() where id = any(p_ids) and done_at is null returning 1)
+  select count(*)::integer from u
+$function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.mark_event_notification_sent(p_event_id text)
  RETURNS void
  LANGUAGE plpgsql
@@ -2037,6 +2216,20 @@ $function$
 ;
 -- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.my_trash()
+ RETURNS TABLE(document_id text, car_type text, display_name text, deleted_at timestamp with time zone, purge_after timestamp with time zone)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select t.document_id, t.car_type, t.display_name, t.deleted_at, t.purge_after
+    from private.car_trash t
+   where t.owner_id = (select auth.uid()) and t.purge_after > now() and t.by_owner
+   order by t.deleted_at desc
+$function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.owner_articles_guard()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -2064,6 +2257,19 @@ begin
 end $function$
 ;
 -- acl: =X/postgres postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.owner_note_seen(p_id bigint)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  update public.owner_notes n set seen_at = now()
+   where n.id = p_id and n.seen_at is null
+     and public.owns_car(n.car_id);
+$function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.owner_tools_guard()
  RETURNS trigger
@@ -2208,6 +2414,33 @@ AS $function$ select exists (select 1 from paint_posts where thumb_path = p_name
 ;
 -- acl: postgres=X/postgres anon=X/postgres authenticated=X/postgres service_role=X/postgres
 
+CREATE OR REPLACE FUNCTION public.purge_car_trash()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare n integer;
+begin
+  with d as (delete from private.car_trash where purge_after <= now() returning document_id, snapshot),
+  f as (
+    insert into private.car_trash_files (document_id, kind, ref)
+    select d.document_id, 'firebase', m[1]
+      from d, regexp_matches(d.snapshot::text, '(https://firebasestorage\.googleapis\.com/[^"\\\s]+)', 'g') m
+    union
+    select d.document_id, 'event_member', p ->> 'path'
+      from d, jsonb_array_elements(coalesce(d.snapshot -> 'public.event_member_photos', '[]'::jsonb)) p
+     where coalesce(p ->> 'path', '') <> ''
+    on conflict (kind, ref) do nothing
+    returning 1)
+  update private.car_deletions c set purged_at = now()
+    from d where c.document_id = d.document_id and c.purged_at is null and c.restored_at is null;
+  get diagnostics n = row_count;
+  return n;
+end $function$
+;
+-- acl: postgres=X/postgres service_role=X/postgres
+
 CREATE OR REPLACE FUNCTION public.report_daily_logins(days integer DEFAULT 30)
  RETURNS json
  LANGUAGE sql
@@ -2257,6 +2490,48 @@ AS $function$
 $function$
 ;
 -- acl: postgres=X/postgres service_role=X/postgres
+
+CREATE OR REPLACE FUNCTION public.restore_my_car(p_doc text)
+ RETURNS text
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  tr private.car_trash;
+  s record;
+  r record;
+begin
+  select * into tr from private.car_trash
+   where document_id = p_doc and owner_id = (select auth.uid()) and purge_after > now() and by_owner
+   for update;
+  if not found then raise exception 'trash not found' using errcode = 'P0002'; end if;
+  if exists (select 1 from public.cars c where c.document_id = p_doc) then raise exception 'already restored' using errcode = '23505'; end if;
+
+  for s in select * from private.car_snapshot_spec() loop
+    execute format('alter table %s disable trigger user', s.t);
+  end loop;
+  for s in select * from private.car_snapshot_spec() loop
+    for r in select value from jsonb_array_elements(coalesce(tr.snapshot -> s.t, '[]'::jsonb)) loop
+      begin
+        execute format('insert into %s overriding system value select * from jsonb_populate_record(null::%s, $1) on conflict do nothing', s.t, s.t)
+          using r.value;
+      exception when foreign_key_violation then
+        if s.t = 'public.cars' then raise; end if;
+      end;
+    end loop;
+  end loop;
+  for s in select * from private.car_snapshot_spec() loop
+    execute format('alter table %s enable trigger user', s.t);
+  end loop;
+
+  delete from private.car_trash where document_id = p_doc;
+  update private.car_deletions set restored_at = now(), notified_at = null
+   where document_id = p_doc and restored_at is null and purged_at is null;
+  return p_doc;
+end $function$
+;
+-- acl: postgres=X/postgres authenticated=X/postgres service_role=X/postgres
 
 CREATE OR REPLACE FUNCTION public.set_updated_at()
  RETURNS trigger
@@ -2421,6 +2696,7 @@ $function$
 -- ===== triggers =====
 CREATE TRIGGER car_history_after_insert AFTER INSERT ON public.cars FOR EACH ROW EXECUTE FUNCTION car_history_on_insert();
 CREATE TRIGGER car_history_after_update AFTER UPDATE ON public.cars FOR EACH ROW EXECUTE FUNCTION car_history_on_update();
+CREATE TRIGGER cars_to_trash BEFORE DELETE ON public.cars FOR EACH ROW EXECUTE FUNCTION private.car_to_trash();
 CREATE TRIGGER tr_calculate_display_names BEFORE INSERT OR UPDATE ON public.cars FOR EACH ROW EXECUTE FUNCTION handle_car_display_names();
 CREATE TRIGGER tr_lower_email BEFORE INSERT OR UPDATE ON public.cars FOR EACH ROW EXECUTE FUNCTION handle_lower_email();
 CREATE TRIGGER tr_set_doc_id BEFORE INSERT ON public.cars FOR EACH ROW EXECUTE FUNCTION trigger_set_doc_id();
@@ -2709,6 +2985,15 @@ create policy owner_articles_read on public.owner_articles as permissive for SEL
 create policy owner_articles_update on public.owner_articles as permissive for UPDATE to authenticated
   using ((is_admin() OR (author_user_id = auth.uid())))
   with check ((is_admin() OR (author_user_id = auth.uid())));
+create policy owner_notes_admin_delete on public.owner_notes as permissive for DELETE to authenticated
+  using (is_admin());
+create policy owner_notes_admin_insert on public.owner_notes as permissive for INSERT to authenticated
+  with check (is_admin());
+create policy owner_notes_admin_update on public.owner_notes as permissive for UPDATE to authenticated
+  using (is_admin())
+  with check (is_admin());
+create policy owner_notes_select on public.owner_notes as permissive for SELECT to authenticated
+  using (owns_car(car_id));
 create policy owner_tool_helpful_delete on public.owner_tool_helpful as permissive for DELETE to authenticated
   using ((is_admin() OR owns_car(car_id)));
 create policy owner_tool_helpful_insert on public.owner_tool_helpful as permissive for INSERT to authenticated
@@ -2763,12 +3048,15 @@ create policy spots_select_policy on public.spots as permissive for SELECT to pu
 create policy spots_update_policy on public.spots as permissive for UPDATE to public
   using (((auth.uid() = owner_user_id) OR is_admin()))
   with check (((auth.uid() = owner_user_id) OR is_admin()));
-create policy user_relations_delete_policy on public.user_relations as permissive for DELETE to public
-  using ((user_id = (auth.jwt() ->> 'email'::text)));
-create policy user_relations_insert_policy on public.user_relations as permissive for INSERT to public
-  with check ((auth.uid() IS NOT NULL));
-create policy user_relations_select_policy on public.user_relations as permissive for SELECT to public
-  using (true);
+create policy user_relations_delete_policy on public.user_relations as permissive for DELETE to authenticated
+  using ((user_id = (auth.uid())::text));
+create policy user_relations_insert_policy on public.user_relations as permissive for INSERT to authenticated
+  with check ((user_id = (auth.uid())::text));
+create policy user_relations_select_policy on public.user_relations as permissive for SELECT to authenticated
+  using ((user_id = (auth.uid())::text));
+create policy user_relations_update_policy on public.user_relations as permissive for UPDATE to authenticated
+  using ((user_id = (auth.uid())::text))
+  with check ((user_id = (auth.uid())::text));
 create policy "Allow select for all" on public.user_selections as permissive for SELECT to public
   using (true);
 create policy "public read vehicles" on public.vehicles as permissive for SELECT to public

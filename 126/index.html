@@ -59,6 +59,7 @@
   <script src="/rg-util.js"></script>
   <script src="/rg-share.js" defer></script>
   <script src="/rg-login.js"></script>
+  <script src="/owner-notes.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0" integrity="sha384-NFPmVbJvc91cC9zbheWJA+qZKj0Kod2IEMvGnxVKB5A7wLgRNA6Aobu8neZmQ19J" crossorigin="anonymous"></script>
   <script>
     // ⛔ログインの記録（localStorage の sb-*）をこちらから消さない。以前の「7日以上前に期限切れなら消す」は、
@@ -695,6 +696,8 @@
       </div>
     </header>
 
+    <div id="ownerNotesSlot"></div>
+
     <div id="topBand" class="top-band" style="display:none;">
       <a href="/news?type=126" id="topBandNews" class="top-band-line" style="display:none;"></a>
       <a href="#" id="topBandActivity" class="top-band-line" style="display:none;"></a>
@@ -1252,6 +1255,13 @@ async function fetchCars() {
       window.location.href = window.location.pathname;
     }
 
+    // 管理人からのお知らせ（ログイン中の本人にだけ・未ログインでは問い合わせない）
+    function mountOwnerNotes(opt) {
+      const slot = document.getElementById('ownerNotesSlot'); if (!slot) return;
+      const go = () => window.RGOwnerNotes && RGOwnerNotes.mount(slot, Object.assign({ sb: supabaseClient }, opt || {}));
+      if (window.RGOwnerNotes) go(); else window.addEventListener('DOMContentLoaded', go);
+    }
+
     async function setSession(user) {
       document.getElementById('joinTop')?.toggleAttribute('hidden', !!user);
       const loginBtn = document.getElementById('menuLoginBtn');
@@ -1278,9 +1288,11 @@ async function fetchCars() {
           userInfo.textContent = user.email;
         }
 
+        mountOwnerNotes();
         await initUserRelations();
       } else {
         console.log("User not logged in");
+        { const s = document.getElementById('ownerNotesSlot'); if (s) s.textContent = ''; }
         currentUser = { uid: null, docId: null };
         userRelations = {};
 

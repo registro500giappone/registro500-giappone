@@ -32,6 +32,16 @@ GAS の main.gs sendDailyDigest() からの移植。挙動は1:1で揃えてあ�
 宛先＝手放していない車の持ち主。mail_subscriptions（list=owner_digest）で配信を止めた人は除き、
 1人ずつ配信停止リンクを付けて送る（2026-11-04〜。それまでは BCC 一括）。
 
+注意（配信の組み立て）：
+  - 本文は固定の並びで束ねる＝新着の車→イベント→ストーリー→…→お知らせ（news は常に最下部）。単発の告知を目立たせたいときは、
+    送信直前に未通知の新着が残っていないか DB で確認して、束ね要素ゼロの状態を作ってから送る。
+  - news.date は「サイトに出す日」で配信条件とは独立（news.html は date <= 今日 で絞る・既定は CURRENT_DATE）。
+    前日に仕込むときは date を公開日へ先付けする。NULL なら「メールのみでサイトに残さない」。
+  - 起動は daily-digest.yml の schedule だが、実測は常に遅れる（直近8回で18〜28分・一度は3時間32分）。
+    「6:20 に配信」は設計値であって実測値ではない＝時刻を根拠に段取りを組むときは gh run list で実際の発火を見る。
+  - 配信対象がすべてゼロの日は送信しない。「お知らせ」1行だけでも配信は成立する。
+  - 送信前に同送内容・並び順・件名の接頭辞を管理人に示して合意を取る（取り返しのつかない外向きの操作）。
+
 送信に1通も成功しなかった場合はフラグを更新せず、次回実行で再送する。
 一部chunkだけ失敗した場合はフラグを立てる（同一メールの重複送信を避けるため）。
 
@@ -54,7 +64,11 @@ from datetime import datetime, timedelta, timezone
 # 差出人などの定数は main.gs と同一の値を common.py が持つ。
 from mail_html import text_to_html as _mail_html
 from common import (cfg, require, supa_key, sb_select, sb_patch, sb_rpc, sb_upsert, brevo_send, supa_url, _request, jst_date,
-                    SENDER_EMAIL, SENDER_NAME, REPLY_TO_EMAIL, ADMIN_EMAIL, SITE)
+                    SENDER_EMAIL, SENDER_NAME, REPLY_TO_EMAIL, ADMIN_EMAIL, SITE, with_utm)
+
+
+def _u(url):
+    return with_utm(url, 'digest')
 
 CHUNK_SIZE = 90          # 1回の呼び出しで送る人数（main.gs の BCC 上限の値を引き継ぐ・messageVersions の上限は2000人）
 WINDOW_DAYS = 14         # 取り残し救済窓（配信失敗しても14日以内は自動リカバリ）
@@ -452,30 +466,30 @@ def main():
     def section(emoji, heading, list_url=None):
         s = f"\n■ {emoji} {heading}\n"
         if list_url:
-            s += f"一覧：{SITE}{list_url}\n"
+            s += f"一覧：{_u(SITE + list_url)}\n"
         return s + "\n"
 
     if new_cars:
         body += section("🚗", f"新しい仲間（{len(new_cars)}台）が登録されました")
         for c in new_cars:
-            body += f"・{c['model']}（{sama(c['name'])}）\n　{SITE}/detail?doc={c['id']}\n"
+            body += f"・{c['model']}（{sama(c['name'])}）\n　{_u(SITE + '/detail?doc=' + c['id'])}\n"
 
     if new_events:
         body += section("📅", f"新しいイベント（{len(new_events)}件）が登録されました", "/event")
         for e in new_events:
             body += (f"・{e['name']}（{sama(e['owner'])}）\n"
                      f"　日時：{e['date']}\n"   # 場所は載せずサイトへ誘う（2026-11-07 ユーザー指示）
-                     f"　{e['url']}\n")
+                     f"　{_u(e['url'])}\n")
 
     if new_episodes:
         body += section("📖", f"新しいストーリー（{len(new_episodes)}件）が投稿されました", "/stories")
         for e in new_episodes:
-            body += f"・「{e['title']}」（{sama(e['owner'])}）\n　{SITE}/episode?ep={e['id']}\n"
+            body += f"・「{e['title']}」（{sama(e['owner'])}）\n　{_u(SITE + '/episode?ep=' + str(e['id']))}\n"
 
     if new_notebooks:
         body += section("🧰", f"新しい車載手帳（{len(new_notebooks)}冊）が登録されました", "/equipment")
         for n in new_notebooks:
-            body += f"・{n['owner']}様の車載手帳\n　{SITE}/detail?doc={n['doc']}#equipment-notebook\n"
+            body += f"・{n['owner']}様の車載手帳\n　{_u(SITE + '/detail?doc=' + n['doc'] + '#equipment-notebook')}\n"
 
     if new_maint:
         # 1台1日1行（2026-10-29 ユーザー決裁）。題名は3つまで並べ、残りは「ほか◯件」
@@ -483,7 +497,7 @@ def main():
                         "/maintenance")
         for m in new_maint:
             names = "・".join(m["titles"][:3]) + (f" ほか{len(m['titles']) - 3}件" if len(m["titles"]) > 3 else "")
-            body += f"・{m['model']}（{sama(m['owner'])}）：{names}\n　{SITE}/detail?doc={m['doc']}#history\n"
+            body += f"・{m['model']}（{sama(m['owner'])}）：{names}\n　{_u(SITE + '/detail?doc=' + m['doc'] + '#history')}\n"
 
     if new_tools:
         # 個々の投稿ではなく一覧の先頭へ（2026-10-29 ユーザー指示＝ついでに全部見てほしい）
@@ -501,7 +515,7 @@ def main():
             body += f"・「{a['title']}」（{sama(a['owner'])}{via}）\n　{a['url']}\n"
 
     if news:
-        body += f"\n■ 📢 お知らせ（{len(news)}件）\n一覧：{SITE}/news\n"
+        body += f"\n■ 📢 お知らせ（{len(news)}件）\n一覧：{_u(SITE + '/news')}\n"
         for n in news:
             body += f"\n【{n['title']}】\n{n['content']}\n"
 
@@ -643,9 +657,9 @@ def send_article_notices(articles):
             "登録オーナーのみなさんへのお知らせメールで、あなたの記事を「ブログ・動画」の欄で紹介しました。\n\n"
             + lines + "\n\n"
             "車両ページの「この1台の歩み」にも並んでいます。\n"
-            f"{SITE}/detail?doc={doc}#history\n\n"
+            f"{_u(SITE + '/detail?doc=' + doc + '#history')}\n\n"
             "新しい記事を書いたときも、URLを貼るだけで同じように紹介されます。\n"
-            f"{SITE}/my-articles\n\n"
+            f"{_u(SITE + '/my-articles')}\n\n"
             "---------------------------------------------------------\n"
             "このメールは、記事がお知らせメールに載った日に1通だけお送りしています。\n"
             "Registro500 / Registro126 Giappone")
@@ -734,7 +748,7 @@ def send_metoo_notices():
                 f"{entry['name']}さん\n\n" + lead + "\n\n"
                 + "\n".join(lines) + "\n\n"
                 "ありがとうございます。\n\n"
-                f"ほかのオーナーのおすすめ工具・パーツも見る\n{SITE}/tools\n\n"
+                f"ほかのオーナーのおすすめ工具・パーツも見る\n{_u(SITE + '/tools')}\n\n"
                 "---------------------------------------------------------\n"
                 "このメールは、紹介に「わたしも使ってる」「参考になった」が押されたとき、"
                 "翌朝にまとめて1通だけお送りしています。"
@@ -812,13 +826,13 @@ def send_maint_helpful_notices():
                 title = next(t for r, t, _ in entry["items"] if r == rid)
                 lines.append("・" + title)
                 lines += [f"　　👍 参考になった ― {w}" for r, _, w in entry["items"] if r == rid]
-                lines.append(f"　　{SITE}/maintenance?r={rid}")
+                lines.append(f"　　{_u(SITE + '/maintenance?r=' + str(rid))}")
             body = (
                 f"{entry['name']}さん\n\n"
                 "整備手帳に書いていただいた記録が、ほかのオーナーの参考になりました。\n\n"
                 + "\n".join(lines) + "\n\n"
                 "ありがとうございます。\n\n"
-                f"ほかのオーナーの整備手帳も見る\n{SITE}/maintenance\n\n"
+                f"ほかのオーナーの整備手帳も見る\n{_u(SITE + '/maintenance')}\n\n"
                 "---------------------------------------------------------\n"
                 "このメールは、整備の記録に「参考になった」が押されたとき、翌朝にまとめて1通だけお送りしています。"
                 "「参考になった」の数はサイトには表示せず、このメールでだけお知らせしています。\n"
@@ -869,7 +883,7 @@ def send_former_owner_asks():
                 "車をお持ちでなくても、「週刊 Registro 便り」で、新しい登録車・イベント・記事のお知らせを"
                 "週に1回お届けできます。続けて受け取りたい方は、次のページでメールアドレスを入れ、"
                 "届いた確認コードを入力してください。\n"
-                f"{SITE}/amici?from=former\n\n"
+                f"{_u(SITE + '/amici?from=former')}\n\n"
                 "このご案内は1回だけお送りしています。何もしなければ、これ以降お知らせは届きません。\n\n"
                 "---------------------------------------------------------\n"
                 "Registro500 / Registro126 Giappone\n" + SITE + "/\n"

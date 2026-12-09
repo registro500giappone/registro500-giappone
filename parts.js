@@ -1,5 +1,41 @@
 // parts.js - 8店舗パーツ価格比較ツール
 
+// 外から画像を読めないホストの一覧（訪問者のブラウザからは確認画面で止められる）。
+// ここに載せたホストの画像は読みに行かず、静かな代替表示にする。先方が直したら空にするだけで元に戻る。
+const NO_HOTLINK_HOSTS = ['webshop.fiat500126.com'];
+function isNoHotlinkImage(url) {
+    if (!url) return false;
+    try {
+        const raw = String(url).trim();
+        const host = raw.startsWith('http') ? new URL(raw).hostname : 'webshop.fiat500126.com'; // 相対パスは既定の店ホスト扱い（createPartCard と同じ）
+        return NO_HOTLINK_HOSTS.includes(host.toLowerCase());
+    } catch (e) { return false; }
+}
+
+// 先方の了解（2026-12-04）で、週1回取ったサムネイルをこちらの置き場から出すホスト（取るのは py/mirror_shop_thumbs.py）。
+// 使うのは商品ページへのリンクの横だけ。まだ取れていない画像は onerror で静かな代替表示に戻す。
+const MIRRORED_THUMB_HOSTS = { 'webshop.fiat500126.com': 'axel' };
+const THUMB_STORE = 'https://ttlttclfovuzafvghvaq.supabase.co/storage/v1/object/public/shop-thumbs/';
+function mirroredThumbUrl(url) {
+    if (!url) return null;
+    try {
+        const raw = String(url).trim();
+        const u = new URL(raw.startsWith('http') ? raw : 'https://webshop.fiat500126.com/' + raw.replace(/^\/+/, ''));
+        const dir = MIRRORED_THUMB_HOSTS[u.hostname.toLowerCase()];
+        const m = u.pathname.match(/^\/img_shop\/([A-Za-z0-9_.-]+\.(?:jpe?g|png|gif|webp))$/i);
+        return (dir && m) ? THUMB_STORE + dir + '/' + m[1] : null;
+    } catch (e) { return null; }
+}
+const QUIET_THUMB_ONERROR = "this.outerHTML='<div class=&quot;compare-item-thumb compare-item-thumb-quiet&quot;></div>'";
+function compareThumbHtml(imageUrl) {
+    const mirrored = mirroredThumbUrl(imageUrl);
+    if (mirrored) return `<img src="${mirrored}" class="compare-item-thumb" onerror="${QUIET_THUMB_ONERROR}">`;
+    if (isNoHotlinkImage(imageUrl)) return `<div class="compare-item-thumb compare-item-thumb-quiet"></div>`;
+    return `<img src="${imageUrl || 'https://placehold.co/50x50/f3f4f6/9ca3af?text=No'}"
+                     class="compare-item-thumb"
+                     onerror="this.src='https://placehold.co/50x50/f3f4f6/9ca3af?text=No'">`;
+}
+
 // --- 同義語グループ（日本語・英語・イタリア語） ---
 // どの言語で検索しても、同じグループの全言語で検索される
 const synonymGroups = [
@@ -721,6 +757,10 @@ function createPartCard(part) {
         finalImageUrl = baseUrl + cleanPath;
     }
 
+    const mirroredUrl = isInvalid ? null : mirroredThumbUrl(finalImageUrl);
+    if (mirroredUrl) finalImageUrl = mirroredUrl;
+    const noHotlink = !isInvalid && !mirroredUrl && isNoHotlinkImage(finalImageUrl);
+
     // 価格計算（税抜き統一）
     const rawPrice = parseFloat(part.price_euro);
     let priceExVat = 0;
@@ -750,12 +790,16 @@ function createPartCard(part) {
     div.innerHTML = `
         <a href="${part.page_url}" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit; display:flex; flex-direction:column; flex-grow:1;">
             <div class="part-img-wrap">
-                <img src="${finalImageUrl}"
+                ${noHotlink
+                    ? `<div class="part-img-quiet">画像はショップのページで</div>`
+                    : `<img src="${finalImageUrl}"
                      class="part-img"
                      alt="img"
                      referrerpolicy="no-referrer"
                      loading="lazy"
-                     onerror="this.onerror=null; this.src='https://placehold.co/400x300/f3f4f6/9ca3af?text=No+Image';">
+                     onerror="${mirroredUrl
+                        ? "this.outerHTML='<div class=&quot;part-img-quiet&quot;>画像はショップのページで</div>'"
+                        : "this.onerror=null; this.src='https://placehold.co/400x300/f3f4f6/9ca3af?text=No+Image';"}">`}
             </div>
             <div class="part-body">
                 <div class="part-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
@@ -872,9 +916,7 @@ function renderCompareList() {
             const itemDiv = document.createElement('div');
             itemDiv.className = 'compare-item';
             itemDiv.innerHTML = `
-                <img src="${item.imageUrl || 'https://placehold.co/50x50/f3f4f6/9ca3af?text=No'}"
-                     class="compare-item-thumb"
-                     onerror="this.src='https://placehold.co/50x50/f3f4f6/9ca3af?text=No'">
+                ${compareThumbHtml(item.imageUrl)}
                 <div class="compare-item-info">
                     <div class="compare-item-name">${item.name}</div>
                     <div class="compare-item-price">€${(item.priceExVat || 0).toFixed(2)} ≒ ¥${Math.round((item.priceExVat || 0) * currentRate).toLocaleString()}</div>
@@ -1079,9 +1121,7 @@ function renderModalCompareList() {
             const itemDiv = document.createElement('div');
             itemDiv.className = 'compare-item';
             itemDiv.innerHTML = `
-                <img src="${item.imageUrl || 'https://placehold.co/50x50/f3f4f6/9ca3af?text=No'}"
-                     class="compare-item-thumb"
-                     onerror="this.src='https://placehold.co/50x50/f3f4f6/9ca3af?text=No'">
+                ${compareThumbHtml(item.imageUrl)}
                 <div class="compare-item-info">
                     <div class="compare-item-name">${item.name}</div>
                     <div class="compare-item-price">€${(item.priceExVat || 0).toFixed(2)} ≒ ¥${Math.round((item.priceExVat || 0) * currentRate).toLocaleString()}</div>

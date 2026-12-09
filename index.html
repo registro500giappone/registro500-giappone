@@ -29,9 +29,11 @@
   <meta property="og:description" content="全国のクラシックFIAT 500が集まるオンラインガレージ。あなたの愛車も登録しませんか？">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://www.registro500.com/">
-  <meta property="og:image" content="https://www.registro500.com/logo_horizontal_1200.png">
+  <meta property="og:image" content="https://www.registro500.com/og/garage-ja.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:image" content="https://www.registro500.com/logo_horizontal_1200.png">
+  <meta name="twitter:image" content="https://www.registro500.com/og/garage-ja.jpg">
 
   <!-- 構造化データ：指名検索（registro500 / レジストロ500）時のサイト情報表示の材料。
        SearchAction は入れない＝サイト内検索はJSでの絞り込みでURLを持たないため（嘘の宣言になる）。 -->
@@ -43,7 +45,7 @@
         "@type": "Organization",
         "@id": "https://www.registro500.com/#organization",
         "name": "Registro500 Giappone",
-        "alternateName": ["日本のクラシックFIAT 500 オーナーズクラブ", "レジちん", "レジチン"],
+        "alternateName": ["日本のクラシックFIAT 500 オーナーズクラブ", "レジちん", "レジチン", "れじちん"],
         "url": "https://www.registro500.com/",
         "logo": "https://www.registro500.com/logo_horizontal_1200.png"
       },
@@ -51,7 +53,7 @@
         "@type": "WebSite",
         "@id": "https://www.registro500.com/#website",
         "name": "Registro500 Giappone",
-        "alternateName": ["レジちん", "レジチン"],
+        "alternateName": ["レジちん", "レジチン", "れじちん"],
         "url": "https://www.registro500.com/",
         "inLanguage": "ja",
         "description": "日本のクラシックFIAT 500オーナーズクラブ。愛車のガレージと全国マップ、イベント情報のほか、みんなの車載手帳・統計データ・整備動画ガイド・パーツ価格比較を公開しています。",
@@ -71,6 +73,7 @@
   <script src="/rg-share.js" defer></script>
 <script src="/rg-util.js"></script>
   <script src="/rg-login.js"></script>
+  <script src="/owner-notes.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0" integrity="sha384-NFPmVbJvc91cC9zbheWJA+qZKj0Kod2IEMvGnxVKB5A7wLgRNA6Aobu8neZmQ19J" crossorigin="anonymous"></script>
   <script>
     // ⛔ログインの記録（localStorage の sb-*）をこちらから消さない。以前の「7日以上前に期限切れなら消す」は、
@@ -747,6 +750,8 @@
       </div>
     </header>
 
+    <div id="ownerNotesSlot"></div>
+
     <div id="topBand" class="top-band" style="display:none;">
       <a href="/news" id="topBandNews" class="top-band-line" style="display:none;"></a>
       <a href="#" id="topBandActivity" class="top-band-line" style="display:none;"></a>
@@ -807,7 +812,7 @@
         <a href="/en/" hreflang="en">English</a><i>·</i><a href="/it/" hreflang="it">Italiano</a>
       </div>
       <div onclick="shareSite()" class="share-btn" style="margin-top:24px;">🔗 このサイトをシェアする</div>
-      <p style="margin-top:12px;">© Registro500 Giappone</p>
+      <p style="margin-top:12px;">© Registro500 Giappone（通称：レジちん）</p>
     </footer>
   </div>
 
@@ -1338,6 +1343,13 @@ async function fetchCars() {
       window.location.href = window.location.pathname;
     }
 
+    // 管理人からのお知らせ（ログイン中の本人にだけ・未ログインでは問い合わせない）
+    function mountOwnerNotes(opt) {
+      const slot = document.getElementById('ownerNotesSlot'); if (!slot) return;
+      const go = () => window.RGOwnerNotes && RGOwnerNotes.mount(slot, Object.assign({ sb: supabaseClient }, opt || {}));
+      if (window.RGOwnerNotes) go(); else window.addEventListener('DOMContentLoaded', go);
+    }
+
     async function setSession(user) {
       document.getElementById('joinTop')?.toggleAttribute('hidden', !!user);
       const loginBtn = document.getElementById('menuLoginBtn');
@@ -1364,9 +1376,11 @@ async function fetchCars() {
           userInfo.textContent = user.email;
         }
 
+        mountOwnerNotes();
         await initUserRelations();
       } else {
         console.log("User not logged in");
+        { const s = document.getElementById('ownerNotesSlot'); if (s) s.textContent = ''; }
         currentUser = { uid: null, docId: null };
         userRelations = {};
 

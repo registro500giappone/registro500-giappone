@@ -98,6 +98,13 @@
     
     .car-select-item { display: flex; justify-content: space-between; align-items: center; padding: 1rem; border: 1px solid var(--rg-border); border-radius: 8px; margin-bottom: 10px; cursor: pointer; background: white; transition: 0.2s; }
     .car-select-item:hover { background: var(--rg-accent-soft); border-color: var(--rg-accent); }
+    /* 最近削除した車（2026-12-08） */
+    .trash-h { font-size: 1rem; margin: 1.5rem 0 .25rem; }
+    .trash-note { font-size: .85rem; color: var(--rg-muted); margin: 0 0 .75rem; }
+    .trash-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: .8rem 1rem; border: 1px dashed var(--rg-border); border-radius: 8px; margin-bottom: 10px; }
+    .trash-item > div:last-child { text-align: right; }
+    .trash-restore { background: none; border: 1px solid var(--rg-accent); color: var(--rg-accent); border-radius: 8px; padding: 6px 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .trash-msg { display: block; font-size: .75rem; color: var(--rg-muted); }
     
     #formContent, #carSelectionArea, #pageLoading { display: none; }
     .inline-small { display: flex; gap: 1rem; }
@@ -202,7 +209,9 @@
     <!-- ポータルエリア -->
     <section id="carSelectionArea" class="selection-card">
       <h2 style="font-size:1.1rem; margin-top:0;">管理する車両を選択してください</h2>
+      <p id="deletedNote" class="trash-note" hidden>車両を削除しました。30日のあいだは、下の「最近削除した車」から元に戻せます。</p>
       <div id="myCarList"></div>
+      <div id="trashBox" hidden></div>
       <button class="btn-google" style="background:var(--rg-accent); width:100%; margin-top:10px;" onclick="showBlankForm()">＋ 新しく車両を登録する</button>
     </section>
 
@@ -472,8 +481,8 @@
 
         </details>
 
-        <h2 class="rg-section-title">こだわりポイント（任意）</h2>
-        <textarea name="Highlights" placeholder="愛車の自慢やカスタム内容、整備のこだわりなどをご自由に。"></textarea>
+        <h2 class="rg-section-title">この1台のこと（任意）</h2>
+        <textarea name="Highlights" placeholder="出会ったきっかけ、気に入っているところ、手を入れたところ。あなたの言葉でどうぞ。"></textarea>
 
         <details class="opt-section" data-opt>
         <summary class="opt-summary">🔗 SNS / Web（任意）</summary>
@@ -670,20 +679,46 @@
             .eq('owner_user_id', currentAuthUser.id)
             .eq('car_type', carType);
 
+          // 最近削除した車（30日まで本人が元に戻せる・2026-12-08 car_trash）。1台でもあれば一覧を出す＝自動で飛ばない
+          const { data: trash } = await supabaseClient.rpc('my_trash').then(r => r, () => ({ data: null }));
+          const hasTrash = Array.isArray(trash) && trash.length > 0;
           pageLoading.style.display = 'none';
-          if (!cars || cars.length === 0) { 
+          if ((!cars || cars.length === 0) && !hasTrash) { 
             showBlankForm(); 
-          } else if (cars.length === 1) { 
+          } else if (cars && cars.length === 1 && !hasTrash) { 
             window.location.href = `/detail?doc=${cars[0].document_id}`; 
           } else {
             carSelectionArea.style.display = 'block';
-            myCarList.innerHTML = cars.map(car => `
+            if (new URLSearchParams(location.search).get('deleted') === '1') document.getElementById('deletedNote').hidden = false;
+            myCarList.innerHTML = (cars || []).map(car => `
               <div class="car-select-item" onclick="location.href='/detail?doc=${car.document_id}'">
-                <div><strong>${car.model_display_c || 'FIAT 500'}</strong><br><small>${car.handle_name}様</small></div>
+                <div><strong>${escH(car.model_display_c || 'FIAT 500')}</strong><br><small>${escH(car.handle_name)}様</small></div>
                 <div style="color:var(--rg-accent)">管理する 〉</div>
               </div>`).join('');
+            if (hasTrash) renderTrash(trash);
           }
         } catch (e) { alert("車両確認エラー"); }
+      }
+
+      const escH = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+      function renderTrash(list) {
+        const box = document.getElementById('trashBox');
+        const md = s => { const d = new Date(s); return `${d.getMonth() + 1}月${d.getDate()}日`; };
+        box.innerHTML = `<h3 class="trash-h">最近削除した車</h3>
+          <p class="trash-note">あなたにだけ見えています。期限を過ぎると完全に消え、戻せなくなります。</p>` +
+          list.map((t, i) => `<div class="trash-item">
+            <div><strong>${escH(t.display_name)}</strong><br><small>${md(t.deleted_at)}に削除・${md(t.purge_after)}まで元に戻せます</small></div>
+            <div><button type="button" class="trash-restore" data-i="${i}">元に戻す</button><small class="trash-msg" role="status"></small></div>
+          </div>`).join('');
+        box.hidden = false;
+        box.querySelectorAll('.trash-restore').forEach(b => b.onclick = async () => {
+          const t = list[+b.dataset.i], msg = b.nextElementSibling;
+          b.disabled = true; msg.textContent = '元に戻しています…';
+          const { error } = await supabaseClient.rpc('restore_my_car', { p_doc: t.document_id });
+          if (error) { b.disabled = false; msg.textContent = '元に戻せませんでした。時間をおいてもう一度押してください。'; return; }
+          if (typeof gtag === 'function') gtag('event', 'car_restore');
+          location.href = `/detail?doc=${encodeURIComponent(t.document_id)}`;
+        });
       }
 
       window.showBlankForm = function() {
@@ -939,11 +974,11 @@
             // 登録完了メール。宛先はサーバー側が docId から引くので渡さない。
             // 旧実装は mode:'no-cors' で投げっぱなしにしており、GAS側に分岐が無く
             // 落ちていたことに誰も気づけなかった。失敗はコンソールに残す。
-            fetch('/api/thanks', {
+            supabaseClient.auth.getSession().then(({ data: { session } }) => fetch('/api/thanks', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${session?.access_token || ''}` },
               body: JSON.stringify({ docId: finalDocId })
-            }).then(async res => {
+            })).then(async res => {
               if (!res.ok) console.error('サンクスメール送信に失敗:', res.status, await res.text());
             }).catch(err => console.error('サンクスメール送信に失敗:', err));
             // GA4: 新規登録完了（獲得ファネルのゴール）。GA4管理画面で「キーイベント」に指定する
@@ -1278,9 +1313,10 @@
           tmp.width = _origImg.width; tmp.height = _origImg.height;
           tmp.getContext('2d').drawImage(_origImg, 0, 0);
           const b64 = tmp.toDataURL('image/jpeg', 0.85).split(',')[1];
+          const { data: { session: _sess } } = await supabaseClient.auth.getSession();
           const resp = await fetch(`${SUPABASE_URL}/functions/v1/detect-license-plate`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${_sess?.access_token || ''}` },
             body: JSON.stringify({ imageBase64: b64, width: _origImg.width, height: _origImg.height })
           });
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);

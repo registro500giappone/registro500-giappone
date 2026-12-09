@@ -57,6 +57,37 @@ MEASUREMENT_ID = "G-27SHHC4JYH"  # 正本＝reference_ga4_property。他のIDが
 LEAK = re.compile(r"registro\d*-notes|MEMORY(?:_[\w-]+)?\.md|growth-strategy|plate-ledger")
 LEAK_EXT = (".html", ".js", ".json", ".css", ".xml", ".txt", ".webmanifest")
 LEAK_SKIP_DIRS = {".git", ".github", ".claude", "py", "node_modules", "functions"}
+# ⑦ 公開ファイルに1件でもあれば NG の語（2026-12-03 追加＝機械の番人）。「図鑑」はサイトのどこにも使わない（壁紙の節）。
+#    ほかの語（台帳・登録簿・UCM など）は文脈で正しい使い方がありうるので数えるだけ＝検査には足さない。
+BAN_WORDS = ["図鑑"]
+# ⑦-2 画面に出る文言としての「台帳」（HTML のテキストと JS の文字列。コメント・JSON の note は対象外＝2026-12-03 決裁）。
+SCREEN_BAN_WORDS = ["台帳"]
+# ⑦-3 特定フォルダの配下だけで禁止する語（126 は後期型を「イタリア仕様／製」と書かない）。
+BAN_IN_DIR = [("126/", re.compile(r"イタリア(?:仕様|製)"))]
+# ⑦-4 作ってはいけないフォルダ（壁紙は screensaver/ を作らない）
+BAN_DIRS = ["screensaver"]
+OG_THIN = re.compile(r"og:image[\"'][^>]*logo_horizontal(?:126)?\.png", re.I)
+TW_CARD = re.compile(r"<meta[^>]*name=[\"']twitter:card[\"'][^>]*>", re.I)
+
+
+NL = chr(10)
+
+
+def strip_comments(text, kind):
+    """画面に出る文言だけ残すための荒い除去（HTML のコメント・JS の // と /* */）。"""
+    keep = lambda m: NL * m.group(0).count(NL)
+    if kind == ".html":
+        text = re.sub(r"<!--.*?-->", keep, text, flags=re.S)
+    text = re.sub(r"/\*.*?\*/", keep, text, flags=re.S)
+    return re.sub(r"(?<![:\"'])//[^\n]*", "", text)
+
+
+def card_not_large(text):
+    """og:image があるのに twitter:card が summary_large_image でない（無い・別の値）なら True。"""
+    if "og:image" not in text:
+        return False
+    m = TW_CARD.search(text)
+    return (m is None) or ("summary_large_image" not in m.group(0))
 # ③④ は「増えていないか」を見る天井。減ったら下の数字を下げる（下げ忘れは注意で出す）。
 #    共通部品（rg-util.js の RG.esc・管理人アドレスの1か所化）へ寄せるほど減る＝増えるのは逆行。
 ESC_DEF = re.compile(r"function\s+esc(?:ape|apeHtml)?\s*\(|(?:const|let|var)\s+esc(?:ape|apeHtml)?\s*=(?!\s*RG\.esc\b)")
@@ -203,6 +234,16 @@ def selftest():
         ("同じ公開キーは通る", bad_keys("k='sb_publishable_NEW2'", "sb_publishable_NEW2"), []),
         ("別プロジェクトの公開キーは通る", bad_keys("k='" + next(iter(OTHER_PROJECT_KEYS)) + "'", "sb_publishable_NEW2"), []),
         ("SRI なしを拾う", len(sri_missing('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0"></script>')), 1),
+        ("画面の台帳を拾う", [w for w in SCREEN_BAN_WORDS if w in strip_comments("<p>台帳を見る</p>", ".html")], ["台帳"]),
+        ("コメントの台帳は拾わない", [w for w in SCREEN_BAN_WORDS if w in strip_comments("<!-- 台帳 --><p>x</p><script>// 台帳" + NL + "var a=1; /* 台帳 */</script>", ".html")], []),
+        ("126 のイタリア仕様を拾う", bool(BAN_IN_DIR[0][1].search("後期型はイタリア仕様")), True),
+        ("126 の無関係な語は通る", bool(BAN_IN_DIR[0][1].search("イタリアの旧車")), False),
+        ("twitter:card が large でないと拾う", card_not_large('<meta property="og:image" content="x"><meta name="twitter:card" content="summary">'), True),
+        ("twitter:card が無いと拾う", card_not_large('<meta property="og:image" content="x">'), True),
+        ("twitter:card large は通る", card_not_large('<meta property="og:image" content="x"><meta name="twitter:card" content="summary_large_image">'), False),
+        ("og:image 無しは見ない", card_not_large("<p>x</p>"), False),
+        ("og:image の細長いロゴを拾う", bool(OG_THIN.search('<meta property="og:image" content="https://x/logo_horizontal.png">')), True),
+        ("og:image の 1200×630 版は通る", bool(OG_THIN.search('<meta property="og:image" content="https://x/logo_horizontal_1200.png">')), False),
         ("SRI ありは通る", len(sri_missing('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0" integrity="sha384-x" crossorigin="anonymous"></script>')), 0),
     ]
     for name, got, want in cases:
@@ -240,12 +281,35 @@ def main():
     key = config_key()
     if not key:
         ng.append(("config.js", "公開キー sb_publishable_ が読めない"))
+    tracked = tracked_files() or set()
+    for d in BAN_DIRS:
+        if os.path.isdir(os.path.join(BASE, d)) and any(f.startswith(d + "/") for f in tracked):
+            ng.append((d + "/", f"{d}/ フォルダは作らない"))
     for rel, full in served_texts():
         t = open(full, encoding="utf-8", errors="replace").read()
         hit = find_leak(t)
         if hit:
             line = t[:t.index(hit)].count("\n") + 1
             ng.append((f"{rel}:{line}", f"開発メモの名前「{hit}」＝公開ファイルに書かない（コメントでも View Source で読まれる）"))
+        for w in BAN_WORDS:
+            if w in t:
+                ng.append((f"{rel}:{t[:t.index(w)].count(chr(10)) + 1}", f"「{w}」はサイトのどこにも使わない語"))
+        ext = os.path.splitext(rel)[1]
+        if ext in (".html", ".js"):
+            vis = strip_comments(t, ext)
+            if rel.startswith("engine-simulator/") and not os.path.basename(rel).startswith("test_") and "札" in vis:
+                ng.append((f"{rel}:{vis[:vis.index('札')].count(chr(10)) + 1}", "エンジン・駆動系の改造パッケージは「札」ではなく「カード」と書く（コメントは対象外）"))
+            for w in SCREEN_BAN_WORDS:
+                if w in vis:
+                    ng.append((f"{rel}:{vis[:vis.index(w)].count(chr(10)) + 1}", f"画面に出る文言に「{w}」は使わない（コメント・JSON の note は対象外）"))
+        for d, rx in BAN_IN_DIR:
+            m = rx.search(t) if rel.startswith(d) else None
+            if m:
+                ng.append((f"{rel}:{t[:m.start()].count(chr(10)) + 1}", f"{d} 配下で「{m.group(0)}」は使わない"))
+        if rel.endswith(".html") and card_not_large(t):
+            ng.append((rel, "og:image があるのに twitter:card が summary_large_image でない"))
+        if rel.endswith(".html") and OG_THIN.search(t):
+            ng.append((rel, "og:image に細長い帯のロゴ（logo_horizontal.png＝1200×231）は使わない。1200×630 の絵を指す"))
         # ⑤ 公開キーの食い違い／⑥ supabase-js の SRI
         if key:
             for k in bad_keys(t, key):
