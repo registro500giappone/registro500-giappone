@@ -59,7 +59,7 @@ const stamp = d => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z"
 
 /**
  * ICS 本体を作る。
- * calName＝カレンダー名（「Registro312 参加予定」など）／domain＝UID の後ろ（'registro312.com'）／now＝Date
+ * calName＝カレンダー名（「Registro312 イベント」など）／domain＝UID の後ろ（'registro312.com'）／now＝Date
  * events＝[{ id, name, start:'YYYY-MM-DD', end?:'YYYY-MM-DD', location?, url?, timeText?, status?:'cancelled', watch?:boolean, fav?:boolean }]
  *   start が日付でないものは捨てる。end が start より前なら start だけの 1 日にする。
  */

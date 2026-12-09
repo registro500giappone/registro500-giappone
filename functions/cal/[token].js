@@ -15,7 +15,7 @@ const SB_URL = "https://ttlttclfovuzafvghvaq.supabase.co";
 // 公開キー（config.js と同じ・全訪問者に配られている値）
 const PUBLISHABLE = "sb_publishable_YMQjADUCrD6BytxvcMm-lQ_7n8LMEAt";
 const DOMAIN = "registro500giappone.com";
-const CAL_NAME = "Registro500 参加予定";
+const CAL_NAME = "Registro500 イベント";
 const TOKEN_RE = /^([A-Za-z0-9_-]{16,64})\.ics$/;
 const WINDOW_DAYS = 60;
 
