@@ -89,7 +89,7 @@
       margin: 25px 0 10px 5px; display: flex; align-items: center;
     }
     .month-header::before { content: "📅"; margin-right: 8px; }
-    .month-count { margin-left: auto; font-size: .85rem; font-weight: normal; opacity: .8; }
+    .month-count { margin-left: auto; font-size: .95rem; font-weight: normal; opacity: .8; }
 
     .event-card {
       background: var(--card-bg); border-radius: 12px; padding: 20px;
@@ -143,8 +143,8 @@
     .feed-title { margin: 3px 0 6px; font-size: 1.15rem; font-weight: bold; line-height: 1.4; }
     .feed-meta { font-size: 0.95rem; color: #444; line-height: 1.6; }
     .feed-sub { font-size: 0.88rem; color: #666; margin-top: 4px; line-height: 1.5; }
-    .feed-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 0.85rem; }
-    .feed-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #ebe4d6; color: #5a5040; font-size: 0.75rem; font-weight: 600; }
+    .feed-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 0.95rem; }
+    .feed-tag { display: inline-block; padding: 1px 8px; border-radius: 10px; background: #ebe4d6; color: #5a5040; font-size: 0.82rem; font-weight: 600; }
     .feed-tag.watch { background: #f3ece0; color: #7a6a4a; }
     .feed-src { color: var(--accent); text-decoration: underline; display: inline-block; padding: 12px 8px; margin: -12px -8px; }   /* 押せる範囲を広げる */
     .feed-cancel { color: #b3261e; font-weight: bold; margin-right: 6px; }
@@ -314,7 +314,7 @@
       .calendar-container { overflow-x: auto; -webkit-overflow-scrolling: touch; }
       .calendar-grid { grid-template-columns: repeat(7, minmax(44px, 1fr)); min-width: 308px; }
       .calendar-day { min-height: 44px; padding: 2px; }
-      .calendar-day-num { font-size: 0.7rem; }
+      .calendar-day-num { font-size: 0.85rem; }
       .calendar-event-dot { font-size: 11px; padding: 0 2px; }
       /* 右下の固定ボタン（＋・上へ）が一覧の文字に重ならないよう、カードの右に余白をとり、末尾にも余白を足す */
       body { padding-bottom: 190px; }
@@ -1040,7 +1040,7 @@
       .map((ev, i) => ({ ev, i, t: new Date(ev.EventDate).getTime() }))
       .sort((a, b) => a.t - b.t || a.i - b.i).map(x => x.ev);
 
-    // 区切り：月ごと（全国の情報のページと同じ＝今月は「（今日から）」・年は替わった月だけ・件数つき）
+    // 区切り：月ごと（年は替わった月だけ・件数つき）
     const ymOf = ev => { const d = new Date(ev.EventDate), e = d < today ? today : d; return e.getFullYear() + '-' + (e.getMonth() + 1); };
     const isFuture = ev => (ev.EventDateEnd ? new Date(ev.EventDateEnd) : new Date(ev.EventDate)) >= today;
     const future = filtered.filter(isFuture);
@@ -1048,14 +1048,13 @@
     function addGroup(items) {
       let currentHead = "", prevYear = today.getFullYear();
       const counts = {}; items.forEach(ev => { const k = ymOf(ev); counts[k] = (counts[k] || 0) + 1; });
-      const thisYm = today.getFullYear() + '-' + (today.getMonth() + 1);
       items.forEach(ev => {
         const d = new Date(ev.EventDate);
         const head = ymOf(ev);
         if (head !== currentHead) {
           const [y, m] = head.split('-').map(Number);
           const h = document.createElement('div'); h.className = 'month-header';
-          h.innerText = (y !== prevYear ? y + '年' : '') + m + '月' + (head === thisYm ? '（今日から）' : '');
+          h.innerText = (y !== prevYear ? y + '年' : '') + m + '月';
           const n = document.createElement('span'); n.className = 'month-count'; n.innerText = counts[head] + '件';
           h.appendChild(n); futureEl.appendChild(h); currentHead = head; prevYear = y;
         }
