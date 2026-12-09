@@ -148,6 +148,7 @@
     .feed-tag.watch { background: #f3ece0; color: #7a6a4a; }
     .feed-src { color: var(--accent); text-decoration: underline; display: inline-block; padding: 12px 8px; margin: -12px -8px; }   /* 押せる範囲を広げる */
     .feed-cancel { color: #b3261e; font-weight: bold; margin-right: 6px; }
+    .feed-share { margin-left: auto; }
     .pending-box { margin: 30px 0 10px; background: var(--card-bg); border-radius: 12px; padding: 12px 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
     .pending-box summary { cursor: pointer; font-weight: bold; color: #444; }
     .pending-item { padding: 10px 0; border-top: 1px dashed #ddd; font-size: 0.95rem; line-height: 1.5; }
@@ -903,6 +904,7 @@
       renderEvents();
       renderPending();
       if (document.getElementById('calendarView').style.display !== 'none') renderCalendar();
+      landFromHash();
     } catch (e) {
       console.error('全国の催しの取得エラー:', e);
     }
@@ -973,6 +975,7 @@
       <div class="feed-foot">
         <span class="feed-tag">全国の情報</span>${lower ? '' : '<span class="feed-tag upper">500・126</span>'}
         ${src ? `<a class="feed-src" href="${esc(src)}" target="_blank" rel="noopener">出典を見る</a>` : ''}
+        ${cancelled ? '' : `<button class="btn-share feed-share" onclick="shareEvent('${esc(ev.EventID)}')">🔗 シェア</button>`}
       </div>
       ${cancelled ? '' : partBlockHtml({ kind: evtId ? 'event' : 'feed', id: evtId || r.id, canJoin: r.can_enter !== false, canWatch: r.can_watch !== false }, [], endedToday(ev, r.time_text))}`;
     return div;
@@ -1745,10 +1748,18 @@ window.submitEvent = async () => {
   window.shareEvent = function(eventId) {
     // 個別ページがあるならそちらを配る（共有カードにイベント名と日付が出る）。
     // 無ければ従来どおり一覧内のアンカー。
+    // 全国の情報（feed:）と個別ページの無い行は、一覧のその催しへ飛ぶアンカー（開くと landFromHash が探して寄せる）
     const slug = eventSlugs[eventId];
     const url = slug
       ? window.location.origin + '/event/' + slug + '/'
-      : window.location.origin + window.location.pathname + '#event-' + eventId;
+      : window.location.origin + '/event#event-' + eventId;
+    const ev = allEventsData.concat(feedItems).find(e => e.EventID === eventId);
+    if (ev && navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+      const d = new Date(ev.EventDate);
+      const text = `${ev.EventName}（${buildDateDisplay(ev, d).dateHead}${ev.Location ? '・' + prefectureOf(ev.Location) : ''}）`;
+      navigator.share({ title: ev.EventName, text, url }).catch(() => {});
+      return;
+    }
     navigator.clipboard.writeText(url).then(() => {
       alert('リンクをコピーしました！\n' + url + '\n\nSNSで共有できます。');
     }).catch(err => {
@@ -1757,24 +1768,31 @@ window.submitEvent = async () => {
     });
   };
 
-  // ページ読み込み時: URLハッシュで該当イベントにスクロール
-  window.addEventListener('load', () => {
-    if (window.location.hash) {
-      setTimeout(() => {
-        const targetId = window.location.hash.substring(1);
-        const targetElement = document.getElementById(targetId);
-        if (targetElement) {
-          targetElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          // ハイライト効果
-          targetElement.style.backgroundColor = '#fff3cd';
-          setTimeout(() => {
-            targetElement.style.transition = 'background-color 2s';
-            targetElement.style.backgroundColor = '';
-          }, 1000);
-        }
-      }, 500); // イベント一覧が表示されるまで少し待つ
+  // ページ読み込み時: URLハッシュ（#event-<id>・全国の情報は #event-feed:<id>）で該当イベントに寄せる。
+  // 全国の情報は読み込みが後なので、読み込み後（loadFeed の末尾）にも呼ぶ。見つかったら1回だけ。
+  let hashLanded = false;
+  function landFromHash() {
+    if (hashLanded) return;
+    let id = '';
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { return; }
+    if (!id.startsWith('event-')) return;
+    let el = document.getElementById(id);
+    if (!el || !el.offsetParent) {
+      currentRegion = 'all';
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b.dataset.region === 'all'));
+      switchView('list');
+      renderEvents();
+      el = document.getElementById(id);
     }
-  });
+    if (!el) return;
+    hashLanded = true;
+    const box = el.closest('details');
+    if (box) box.open = true;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('dup-hit');
+    setTimeout(() => el.classList.remove('dup-hit'), 4000);
+  }
+  window.addEventListener('load', () => setTimeout(landFromHash, 500));
 </script>
 <footer style="margin-top:48px;padding:20px 16px;border-top:1px solid #d6c9b0;text-align:center;">
   <a href="/goods" style="font-size:0.82rem;color:#7a705f;text-decoration:none;">📦 メンテナンスおすすめグッズ</a>
