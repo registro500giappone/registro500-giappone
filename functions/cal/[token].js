@@ -1,5 +1,5 @@
 /**
- * カレンダー購読 /cal/<札>.ics — 本人が参加表明した催し（参加・見に行く）だけを、終日の予定として配る（段5）
+ * カレンダー購読 /cal/<札>.ics — 本人が参加表明した催し（参加・見に行く）とお気に入り（☆）だけを、終日の予定として配る（段5）
  *
  * 札は本人専用（表 calendar_feeds・作る・作り直す・やめるは本人の RPC＝calendar_feed_*）。知らない札は 404（中身なし）。
  * 中身は公開キーで RPC calendar_feed_events(札) を呼んで受け取る（秘密キーは使わない）。札→持ち主→車→参加表明→催しは関数の中。
@@ -9,7 +9,7 @@
  * 応答：text/calendar・Cache-Control private, max-age=900・X-Robots-Tag noindex。
  * 環境変数: SUPABASE_PUBLISHABLE_KEY（無ければ config.js と同じ公開キーの既定値）。ICS の組み立ては ../_lib/ics.js（純粋な関数）。
  */
-import { buildIcs, addDays, jstDateOf, jstTimeOf } from "../_lib/ics.js";
+import { buildIcs, addDays, jstDateOf } from "../_lib/ics.js";
 
 const SB_URL = "https://ttlttclfovuzafvghvaq.supabase.co";
 // 公開キー（config.js と同じ・全訪問者に配られている値）
@@ -42,23 +42,21 @@ export async function handleCal({ request, env, token, fetchImpl = fetch, now = 
     let slugs = {};
     if (rows.length && loadSlugs) { try { slugs = (await loadSlugs()) || {}; } catch { /* 個別ページの表が取れなくても /event に落とすだけ */ } }
 
-    const today = jstDateOf(now.toISOString());
-    const cutoff = addDays(today, -WINDOW_DAYS);
+    const cutoff = addDays(jstDateOf(now.toISOString()), -WINDOW_DAYS);
     const events = [];
     for (const ev of rows) {
-      const start = jstDateOf(ev.start);
-      if (!start) continue;
-      let end = ev.end ? jstDateOf(ev.end) : null;
-      if (end && end < start) end = null;
-      if ((end || start) < cutoff) continue;
-      const slug = slugs[ev.id];
-      const t = jstTimeOf(ev.start);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(ev.start_date || "")) continue;
+      const end = ev.end_date && ev.end_date >= ev.start_date ? ev.end_date : null;
+      if ((end || ev.start_date) < cutoff) continue;
+      const slug = slugs[ev.id];   // 格上げ前の全国の行（id が feed- で始まる）は個別ページが無い＝/event
       events.push({
-        id: ev.id, name: ev.name || "（名称未設定）", start, end,
+        id: ev.id, name: ev.name || "（名称未設定）", start: ev.start_date, end,
         location: (ev.location || "").trim() || undefined,
         url: slug ? `${origin}/event/${slug}/` : `${origin}/event`,
-        timeText: t ? `${t}〜` : "",
-        watch: ev.joins === false,   // 参加と見に行くの両方なら参加を優先（関数側で bool_or）
+        timeText: ev.time_text || "",
+        status: ev.status === "cancelled" ? "cancelled" : undefined,
+        watch: ev.kind === "watch",   // 参加と見に行くの両方なら参加を優先・お気に入りは参加表明がなければ fav（関数側で決める）
+        fav: ev.kind === "fav",
       });
     }
 

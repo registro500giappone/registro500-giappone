@@ -153,7 +153,15 @@
     .pending-item:first-of-type { margin-top: 10px; }
     .pending-item small { display: block; color: #666; }
     .calendar-event-dot.feed-dot { background: #8a8f98; }
-    /* カレンダー購読の畳み（既存の .pending-box・.btn-join・.form-input を使う） */
+    /* ☆ お気に入り（本人だけの印）。形は一般向けの催しページの☆に揃える */
+    .event-card.has-fav { position: relative; padding-right: 58px; }
+    .fav-star { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: 0; background: none; color: #666; border-radius: 6px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+    .fav-star svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+    .fav-star[aria-pressed="true"] { color: var(--accent); }
+    .fav-star[aria-pressed="true"] svg { fill: var(--accent); }
+    .fav-star:hover { background: rgba(0,0,0,0.05); }
+    .fav-msg { position: absolute; top: 48px; right: 8px; font-size: 0.75rem; color: var(--danger); background: var(--card-bg); padding: 2px 6px; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+    /* カレンダー連携の畳み（既存の .pending-box・.btn-join・.form-input を使う） */
     .cal-feed { margin: 0 0 20px; }
     .cal-feed .cal-note { font-size: 0.85rem; color: #666; line-height: 1.6; margin: 10px 0 0; }
     .cal-feed .cal-url { margin: 10px 0 0; font-size: 0.85rem; }
@@ -393,7 +401,7 @@
   </div>
 
   <details id="calFeedBox" class="pending-box cal-feed" style="display:none;">
-    <summary>📅 スマホのカレンダーに入れる</summary>
+    <summary>📅 スマホのカレンダーと連携</summary>
     <div id="calFeedBody"></div>
   </details>
 
@@ -666,7 +674,7 @@
     }
   }
 
-  // ===== カレンダー購読（本人専用の ICS URL・段5） =====
+  // ===== カレンダー連携（本人専用の ICS URL・段5） =====
   // 参加表明した催し（参加・見に行く）だけが入る。札は RPC calendar_feed_*（本人だけ）。表そのものは読めない。
   let calToken = null;
   let calLoadedFor = null;
@@ -685,10 +693,10 @@
   }
   function calFeedRender() {
     const body = document.getElementById('calFeedBody');
-    const note = '<p class="cal-note">この URL はあなた専用です。人に教えないでください。参加を取り消すと次の更新で消えます（反映は数時間かかることがあります）。</p>';
+    const note = '<p class="cal-note">この URL はあなた専用です。人に教えないでください。参加の取り消しやお気に入りを外すと、次の更新で消えます（反映は数時間かかることがあります）。</p>';
     if (!calToken) {
-      body.innerHTML = '<p class="cal-note">参加表明した催しだけを、iPhone や Google カレンダーに自動で並べます。</p>'
-        + '<div class="part-actions"><button type="button" class="btn-join joined" data-cal="enable" onclick="calFeedPress(this)">購読 URL を作る</button></div>';
+      body.innerHTML = '<p class="cal-note">参加表明した催しとお気に入り（☆）を、iPhone や Google カレンダーに自動で並べます。</p>'
+        + '<div class="part-actions"><button type="button" class="btn-join joined" data-cal="enable" onclick="calFeedPress(this)">連携をはじめる</button></div>';
       return;
     }
     body.innerHTML = '<input type="text" class="form-input cal-url" id="calUrlInput" readonly value="' + RG.esc(calUrl()) + '" onclick="this.select()">'
@@ -699,7 +707,7 @@
       + '</div>' + note
       + '<div class="part-actions">'
       + '<button type="button" class="btn-join" data-cal="rotate" onclick="calFeedPress(this)">URL を作り直す</button>'
-      + '<button type="button" class="btn-join cal-off" data-cal="disable" onclick="calFeedPress(this)">購読をやめる</button>'
+      + '<button type="button" class="btn-join cal-off" data-cal="disable" onclick="calFeedPress(this)">連携をやめる</button>'
       + '</div>';
   }
   async function calFeedCopy() {
@@ -708,7 +716,7 @@
     catch (e) { el.select(); alert('コピーできませんでした。選択した URL を長押し（または Ctrl+C）でコピーしてください。'); }
   }
   // 作り直し・やめるは2度押し（1度目で文言が変わり、4秒で元に戻る。confirm ダイアログは使わない）
-  const CAL_ARMED = { rotate: 'もう一度押すと作り直します（今の URL は使えなくなります）', disable: 'もう一度押すと購読をやめます' };
+  const CAL_ARMED = { rotate: 'もう一度押すと作り直します（今の URL は使えなくなります）', disable: 'もう一度押すと連携をやめます' };
   function calFeedPress(btn) {
     const what = btn.dataset.cal;
     if (what === 'enable') return calFeedDo(what);
@@ -732,6 +740,59 @@
     calFeedRender();
   }
 
+  // ===== ☆ お気に入り（本人だけの印・カレンダーに入る） =====
+  // 印は人ごと（他人からは見えない）。RPC event_favorite_set／event_favorites_mine。ログイン中で車のある人にだけ、終了前の各カードに出す。
+  const FAV = { ready: false, keys: new Set() };
+  const STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.4l2.7 5.5 6 .9-4.4 4.2 1.1 6L12 17.2 6.6 20l1.1-6L3.3 9.8l6-.9z"/></svg>';
+  async function favInit() {
+    if (!currentUser || !myCarId || myCarId === 'ADMIN') { FAV.ready = false; return; }
+    const { data, error } = await supabaseClient.rpc('event_favorites_mine');
+    if (error) { FAV.ready = false; return; }   // 関数がまだ無い環境では出さない
+    FAV.keys = new Set();
+    (data || []).forEach(r => { if (r.event_id) FAV.keys.add('e:' + r.event_id); if (r.feed_id) FAV.keys.add('f:' + r.feed_id); });
+    FAV.ready = true;
+    renderEvents();
+  }
+  // カードの印の鍵（催し・全国の行）。格上げ済みの全国の行のカードは両方持つ
+  function favKeysOf(ev) {
+    const keys = [];
+    if (ev._feed) keys.push('f:' + ev._feed.id);
+    else if (String(ev.EventID).startsWith('feed:')) keys.push('f:' + String(ev.EventID).slice(5));
+    else keys.push('e:' + ev.EventID);
+    if (ev.FeedID) keys.push('f:' + ev.FeedID);
+    if (ev._feed && ev.EventID && !String(ev.EventID).startsWith('feed:')) keys.push('e:' + ev.EventID);
+    return keys;
+  }
+  function attachFav(div, ev, isPast) {
+    if (!FAV.ready || isPast || !div) return div;
+    const keys = favKeysOf(ev);
+    const primary = keys[0];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'fav-star';
+    btn.innerHTML = STAR_SVG;
+    const set = on => { btn.setAttribute('aria-pressed', String(on)); btn.setAttribute('aria-label', on ? 'お気に入りから外す' : 'お気に入りに入れる'); btn.title = btn.getAttribute('aria-label'); };
+    set(keys.some(k => FAV.keys.has(k)));
+    btn.addEventListener('click', async e => {
+      e.preventDefault(); e.stopPropagation();
+      const was = btn.getAttribute('aria-pressed') === 'true';
+      set(!was); btn.disabled = true;
+      const [kind, id] = [primary.slice(0, 1), primary.slice(2)];
+      const { error } = await supabaseClient.rpc('event_favorite_set', { p_event_id: kind === 'e' ? id : null, p_feed_id: kind === 'f' ? id : null, p_on: !was });
+      btn.disabled = false;
+      if (error) {
+        set(was);   // 失敗したら元に戻して小さく知らせる
+        const m = document.createElement('span'); m.className = 'fav-msg'; m.setAttribute('role', 'status'); m.textContent = 'うまくいきませんでした';
+        div.appendChild(m); setTimeout(() => m.remove(), 3000);
+        return;
+      }
+      keys.forEach(k => { if (was) FAV.keys.delete(k); else if (k === primary) FAV.keys.add(k); });
+    });
+    div.classList.add('has-fav');
+    div.appendChild(btn);
+    return div;
+  }
+
   async function checkMyCar(user) {
     try {
       const { data: cars, error } = await supabaseClient
@@ -745,6 +806,7 @@
       else myCarId = (user.email && user.email.toLowerCase() === ADMIN_EMAIL) ? "ADMIN" : null;
       renderEvents();
       calFeedInit();
+      favInit();
     } catch(e) {}
   }
 
@@ -978,7 +1040,7 @@
           const h = document.createElement('div'); h.className = 'month-header';
           h.innerText = head; futureEl.appendChild(h); currentHead = head;
         }
-        const card = ev._feed ? createFeedCard(ev, false) : createEventCard(ev, false, d);
+        const card = ev._feed ? attachFav(createFeedCard(ev, false), ev, false) : createEventCard(ev, false, d);
         if (!ev._feed && !card.classList.contains('feed')) {
           const tag = document.createElement('div'); tag.className = 'kind-row';
           tag.innerHTML = ev.FeedID
@@ -1045,6 +1107,9 @@
   // 一覧のカード。日付・名前・都道府県・参加人数だけを出し、
   // 住所の詳細／説明文／参加ボタン／写真は個別ページ /event/<slug>/ が持つ。
   function createEventCard(ev, isPast, dateObj) {
+    return attachFav(createEventCardBase(ev, isPast, dateObj), ev, isPast);
+  }
+  function createEventCardBase(ev, isPast, dateObj) {
     if (ev._feed) return createFeedCard(ev, isPast);
     if (ev.FeedID && !(ev.Participants || []).some(p => p.OwnerID && p.HandleName && p.OwnerID !== 'undefined')) {
       const fr = feedSrcRow(ev);

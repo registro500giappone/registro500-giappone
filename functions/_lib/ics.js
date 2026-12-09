@@ -60,7 +60,7 @@ const stamp = d => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z"
 /**
  * ICS 本体を作る。
  * calName＝カレンダー名（「Registro312 参加予定」など）／domain＝UID の後ろ（'registro312.com'）／now＝Date
- * events＝[{ id, name, start:'YYYY-MM-DD', end?:'YYYY-MM-DD', location?, url?, timeText?, status?:'cancelled', watch?:boolean }]
+ * events＝[{ id, name, start:'YYYY-MM-DD', end?:'YYYY-MM-DD', location?, url?, timeText?, status?:'cancelled', watch?:boolean, fav?:boolean }]
  *   start が日付でないものは捨てる。end が start より前なら start だけの 1 日にする。
  */
 export function buildIcs({ calName, domain, events, now = new Date() }) {
@@ -85,7 +85,7 @@ export function buildIcs({ calName, domain, events, now = new Date() }) {
     add(`DTSTAMP:${stamp(now)}`);
     add(`DTSTART;VALUE=DATE:${ymdCompact(e.start)}`);
     add(`DTEND;VALUE=DATE:${ymdCompact(addDays(last, 1))}`);
-    add(`SUMMARY:${escText((e.watch ? "見学：" : "") + e.name)}`);
+    add(`SUMMARY:${escText((e.fav ? "☆ " : "") + (e.watch ? "見学：" : "") + e.name)}`);
     if (e.location) add(`LOCATION:${escText(e.location)}`);
     if (e.url) add(`URL:${String(e.url).replace(/[\r\n]/g, "")}`);
     if (desc) add(`DESCRIPTION:${escText(desc)}`);
