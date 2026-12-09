@@ -153,6 +153,13 @@
     .pending-item:first-of-type { margin-top: 10px; }
     .pending-item small { display: block; color: #666; }
     .calendar-event-dot.feed-dot { background: #8a8f98; }
+    /* カレンダー購読の畳み（既存の .pending-box・.btn-join・.form-input を使う） */
+    .cal-feed { margin: 0 0 20px; }
+    .cal-feed .cal-note { font-size: 0.85rem; color: #666; line-height: 1.6; margin: 10px 0 0; }
+    .cal-feed .cal-url { margin: 10px 0 0; font-size: 0.85rem; }
+    .cal-feed .part-actions { margin-top: 10px; }
+    .cal-feed a.btn-join { text-decoration: none; }
+    .cal-feed .btn-join.cal-off { border-color: var(--danger); color: var(--danger); }
     .more-link { margin: 28px 0 0; text-align: center; font-size: 0.95rem; }
     .more-link a { color: var(--accent); }
 
@@ -384,6 +391,11 @@
       情報共有や仲間集めのために、ぜひたくさんの投稿をお待ちしています！
     </div>
   </div>
+
+  <details id="calFeedBox" class="pending-box cal-feed" style="display:none;">
+    <summary>📅 スマホのカレンダーに入れる</summary>
+    <div id="calFeedBody"></div>
+  </details>
 
   <div class="filter-area" id="regionFilter">
     <button class="filter-btn active" data-region="all">すべて</button>
@@ -654,6 +666,56 @@
     }
   }
 
+  // ===== カレンダー購読（本人専用の ICS URL・段5） =====
+  // 参加表明した催し（参加・見に行く）だけが入る。札は RPC calendar_feed_*（本人だけ）。表そのものは読めない。
+  let calToken = null;
+  let calLoadedFor = null;
+  function calUrl() { return location.origin + '/cal/' + calToken + '.ics'; }
+  function calWebcal() { return 'webcal://' + location.host + '/cal/' + calToken + '.ics'; }
+  async function calFeedInit() {
+    const box = document.getElementById('calFeedBox');
+    if (!currentUser || !myCarId || myCarId === 'ADMIN') { box.style.display = 'none'; return; }
+    if (calLoadedFor === currentUser.id) return;
+    const { data, error } = await supabaseClient.rpc('calendar_feed_get');
+    if (error) { box.style.display = 'none'; return; }   // 関数がまだ無い環境では出さない
+    calLoadedFor = currentUser.id;
+    calToken = data || null;
+    box.style.display = '';
+    calFeedRender();
+  }
+  function calFeedRender() {
+    const body = document.getElementById('calFeedBody');
+    const note = '<p class="cal-note">この URL はあなた専用です。人に教えないでください。参加を取り消すと次の更新で消えます（反映は数時間かかることがあります）。</p>';
+    if (!calToken) {
+      body.innerHTML = '<p class="cal-note">参加表明した催しだけを、iPhone や Google カレンダーに自動で並べます。</p>'
+        + '<div class="part-actions"><button type="button" class="btn-join joined" data-cal="enable" onclick="calFeedDo(this.dataset.cal)">購読 URL を作る</button></div>';
+      return;
+    }
+    body.innerHTML = '<input type="text" class="form-input cal-url" id="calUrlInput" readonly value="' + RG.esc(calUrl()) + '" onclick="this.select()">'
+      + '<div class="part-actions">'
+      + '<button type="button" class="btn-join" onclick="calFeedCopy()">URL をコピー</button>'
+      + '<a class="btn-join" href="' + RG.esc(calWebcal()) + '">iPhone・Mac のカレンダーで開く</a>'
+      + '<a class="btn-join" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(calWebcal()) + '">Google カレンダーに追加</a>'
+      + '</div>' + note
+      + '<div class="part-actions">'
+      + '<button type="button" class="btn-join" data-cal="rotate" onclick="calFeedDo(this.dataset.cal)">URL を作り直す</button>'
+      + '<button type="button" class="btn-join cal-off" data-cal="disable" onclick="calFeedDo(this.dataset.cal)">購読をやめる</button>'
+      + '</div>';
+  }
+  async function calFeedCopy() {
+    const el = document.getElementById('calUrlInput');
+    try { await navigator.clipboard.writeText(calUrl()); alert('URL をコピーしました。'); }
+    catch (e) { el.select(); alert('コピーできませんでした。選択した URL を長押し（または Ctrl+C）でコピーしてください。'); }
+  }
+  async function calFeedDo(what) {
+    if (what === 'rotate' && !confirm('URL を作り直します。今の URL は使えなくなり、カレンダーアプリ側で入れ直しが必要です。よろしいですか？')) return;
+    if (what === 'disable' && !confirm('購読をやめます。カレンダーに入っている予定は、次の更新で消えます。よろしいですか？')) return;
+    const { data, error } = await supabaseClient.rpc('calendar_feed_' + what);
+    if (error) { alert('うまくいきませんでした。しばらくしてからもう一度お試しください。'); return; }
+    calToken = (what === 'disable') ? null : (data || null);
+    calFeedRender();
+  }
+
   async function checkMyCar(user) {
     try {
       const { data: cars, error } = await supabaseClient
@@ -666,6 +728,7 @@
       // DB 側は RLS で拒否されるが、押せるボタンを見せない）
       else myCarId = (user.email && user.email.toLowerCase() === ADMIN_EMAIL) ? "ADMIN" : null;
       renderEvents();
+      calFeedInit();
     } catch(e) {}
   }
 
