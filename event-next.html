@@ -688,7 +688,7 @@
     const note = '<p class="cal-note">この URL はあなた専用です。人に教えないでください。参加を取り消すと次の更新で消えます（反映は数時間かかることがあります）。</p>';
     if (!calToken) {
       body.innerHTML = '<p class="cal-note">参加表明した催しだけを、iPhone や Google カレンダーに自動で並べます。</p>'
-        + '<div class="part-actions"><button type="button" class="btn-join joined" data-cal="enable" onclick="calFeedDo(this.dataset.cal)">購読 URL を作る</button></div>';
+        + '<div class="part-actions"><button type="button" class="btn-join joined" data-cal="enable" onclick="calFeedPress(this)">購読 URL を作る</button></div>';
       return;
     }
     body.innerHTML = '<input type="text" class="form-input cal-url" id="calUrlInput" readonly value="' + RG.esc(calUrl()) + '" onclick="this.select()">'
@@ -698,8 +698,8 @@
       + '<a class="btn-join" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(calWebcal()) + '">Google カレンダーに追加</a>'
       + '</div>' + note
       + '<div class="part-actions">'
-      + '<button type="button" class="btn-join" data-cal="rotate" onclick="calFeedDo(this.dataset.cal)">URL を作り直す</button>'
-      + '<button type="button" class="btn-join cal-off" data-cal="disable" onclick="calFeedDo(this.dataset.cal)">購読をやめる</button>'
+      + '<button type="button" class="btn-join" data-cal="rotate" onclick="calFeedPress(this)">URL を作り直す</button>'
+      + '<button type="button" class="btn-join cal-off" data-cal="disable" onclick="calFeedPress(this)">購読をやめる</button>'
       + '</div>';
   }
   async function calFeedCopy() {
@@ -707,11 +707,27 @@
     try { await navigator.clipboard.writeText(calUrl()); alert('URL をコピーしました。'); }
     catch (e) { el.select(); alert('コピーできませんでした。選択した URL を長押し（または Ctrl+C）でコピーしてください。'); }
   }
+  // 作り直し・やめるは2度押し（1度目で文言が変わり、4秒で元に戻る。confirm ダイアログは使わない）
+  const CAL_ARMED = { rotate: 'もう一度押すと作り直します（今の URL は使えなくなります）', disable: 'もう一度押すと購読をやめます' };
+  function calFeedPress(btn) {
+    const what = btn.dataset.cal;
+    if (what === 'enable') return calFeedDo(what);
+    if (!btn.dataset.armed) {
+      const label = btn.textContent;
+      btn.dataset.armed = String(Date.now());
+      btn.textContent = CAL_ARMED[what];
+      btn.classList.add('cal-off');
+      btn._t = setTimeout(() => { delete btn.dataset.armed; btn.textContent = label; if (what === 'rotate') btn.classList.remove('cal-off'); }, 4000);
+      return;
+    }
+    if (Date.now() - Number(btn.dataset.armed) < 600) return;   // 2度押しのつもりのない連打は数えない
+    clearTimeout(btn._t);
+    btn.disabled = true;
+    calFeedDo(what);
+  }
   async function calFeedDo(what) {
-    if (what === 'rotate' && !confirm('URL を作り直します。今の URL は使えなくなり、カレンダーアプリ側で入れ直しが必要です。よろしいですか？')) return;
-    if (what === 'disable' && !confirm('購読をやめます。カレンダーに入っている予定は、次の更新で消えます。よろしいですか？')) return;
     const { data, error } = await supabaseClient.rpc('calendar_feed_' + what);
-    if (error) { alert('うまくいきませんでした。しばらくしてからもう一度お試しください。'); return; }
+    if (error) { calFeedRender(); alert('うまくいきませんでした。しばらくしてからもう一度お試しください。'); return; }
     calToken = (what === 'disable') ? null : (data || null);
     calFeedRender();
   }

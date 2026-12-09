@@ -5,9 +5,11 @@
 --   中身は本人が参加表明した催し（join・watch 両方）だけ。表明を外す・購読をやめれば次の取得で消える。
 --   札＝暗号論的乱数 24 バイトを base64url（32 文字）。持ち主ごとに1行。
 -- 表は anon・authenticated から読めない。本人の操作は下の4つの関数だけ（security definer・auth.uid() で本人を決める）。
--- /cal/<札>.ics の Function だけが秘密キー（service_role）で表を読み、last_fetched_at を更新する。
+-- /cal/<札>.ics の Function は公開キーで calendar_feed_events(札) を呼ぶだけ（秘密キーは使わない）。札を知っている人にだけ、
+-- ICS に要る列（催し名・日時・場所・参加か見学か）が返る。メール・本名・ハンドルネームは返さない。last_fetched_at の更新も関数の中。
 --
 -- 取り消し：
+--   drop function if exists public.calendar_feed_events(text);
 --   drop function if exists public.calendar_feed_get(), public.calendar_feed_enable(),
 --                           public.calendar_feed_rotate(), public.calendar_feed_disable();
 --   drop table if exists public.calendar_feeds;
@@ -23,7 +25,6 @@ create table if not exists public.calendar_feeds (
 );
 alter table public.calendar_feeds enable row level security;       -- ポリシーは作らない（service_role だけが読める）
 revoke all on public.calendar_feeds from public, anon, authenticated;
-grant select, update on public.calendar_feeds to service_role;
 
 -- 札を作る（24 バイト → base64 は 32 文字・= の詰め物は付かない → 記号だけ URL 用に置き換える）
 create or replace function private.calendar_feed_new_token()
@@ -111,3 +112,46 @@ revoke all on function public.calendar_feed_get(), public.calendar_feed_enable()
                        public.calendar_feed_rotate(), public.calendar_feed_disable() from public, anon;
 grant execute on function public.calendar_feed_get(), public.calendar_feed_enable(),
                           public.calendar_feed_rotate(), public.calendar_feed_disable() to authenticated;
+
+-- /cal/<札>.ics 用。札から本人の参加表明した催しを返す（札を知っていることが鍵＝anon にも execute）。
+-- 返り値 { found: 札があるか, events: [{ id, name, start（timestamptz）, end, location, joins（参加＝true・見に行くだけ＝false）}] }。
+-- 削除の猶予中の車は cars から消えているので入らない。期間＝今日（JST）の 60 日前から先。last_fetched_at は 1 時間以上たっていれば更新。
+create or replace function public.calendar_feed_events(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_uid  uuid;
+  v_last timestamptz;
+  v_cut  date := (now() at time zone 'Asia/Tokyo')::date - 60;
+  v_ev   jsonb;
+begin
+  if p_token is null or p_token !~ '^[A-Za-z0-9_-]{16,64}$' then
+    return jsonb_build_object('found', false, 'events', '[]'::jsonb);
+  end if;
+  select owner_user_id, last_fetched_at into v_uid, v_last from public.calendar_feeds where token = p_token;
+  if not found then
+    return jsonb_build_object('found', false, 'events', '[]'::jsonb);
+  end if;
+  if v_last is null or v_last < now() - interval '1 hour' then
+    update public.calendar_feeds set last_fetched_at = now() where token = p_token;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'name', x.event_name, 'start', x.event_date, 'end', x.event_date_end,
+                                               'location', x.location, 'joins', x.joins) order by x.event_date, x.id), '[]'::jsonb)
+    into v_ev
+    from (
+      select e.id, e.event_name, e.event_date, e.event_date_end, e.location, bool_or(p.mode <> 'watch') as joins
+        from public.events e
+        join public.event_participants p on p.event_id = e.id
+        join public.cars c on c.document_id = p.car_id and c.owner_user_id = v_uid
+       where e.event_date is not null
+         and (coalesce(e.event_date_end, e.event_date) at time zone 'Asia/Tokyo')::date >= v_cut
+       group by e.id, e.event_name, e.event_date, e.event_date_end, e.location
+    ) x;
+  return jsonb_build_object('found', true, 'events', v_ev);
+end;
+$fn$;
+revoke all on function public.calendar_feed_events(text) from public;
+grant execute on function public.calendar_feed_events(text) to anon, authenticated;
