@@ -89,6 +89,7 @@
       margin: 25px 0 10px 5px; display: flex; align-items: center;
     }
     .month-header::before { content: "📅"; margin-right: 8px; }
+    .month-count { margin-left: auto; font-size: .85rem; font-weight: normal; opacity: .8; }
 
     .event-card {
       background: var(--card-bg); border-radius: 12px; padding: 20px;
@@ -1039,23 +1040,24 @@
       .map((ev, i) => ({ ev, i, t: new Date(ev.EventDate).getTime() }))
       .sort((a, b) => a.t - b.t || a.i - b.i).map(x => x.ev);
 
-    // 区切り：今週末（今日〜今週の日曜）／今月／その先は月ごと
-    const sunday = new Date(today); sunday.setDate(sunday.getDate() + (7 - sunday.getDay()) % 7);
+    // 区切り：月ごと（全国の情報のページと同じ＝今月は「（今日から）」・年は替わった月だけ・件数つき）
+    const ymOf = ev => { const d = new Date(ev.EventDate), e = d < today ? today : d; return e.getFullYear() + '-' + (e.getMonth() + 1); };
     const isFuture = ev => (ev.EventDateEnd ? new Date(ev.EventDateEnd) : new Date(ev.EventDate)) >= today;
     const future = filtered.filter(isFuture);
 
     function addGroup(items) {
-      let currentHead = "";
+      let currentHead = "", prevYear = today.getFullYear();
+      const counts = {}; items.forEach(ev => { const k = ymOf(ev); counts[k] = (counts[k] || 0) + 1; });
+      const thisYm = today.getFullYear() + '-' + (today.getMonth() + 1);
       items.forEach(ev => {
         const d = new Date(ev.EventDate);
-        const eff = d < today ? today : d;
-        let head;
-        if (eff <= sunday) head = '今週末';
-        else if (eff.getFullYear() === today.getFullYear() && eff.getMonth() === today.getMonth()) head = '今月';
-        else head = `${eff.getFullYear()}年 ${eff.getMonth()+1}月`;
+        const head = ymOf(ev);
         if (head !== currentHead) {
+          const [y, m] = head.split('-').map(Number);
           const h = document.createElement('div'); h.className = 'month-header';
-          h.innerText = head; futureEl.appendChild(h); currentHead = head;
+          h.innerText = (y !== prevYear ? y + '年' : '') + m + '月' + (head === thisYm ? '（今日から）' : '');
+          const n = document.createElement('span'); n.className = 'month-count'; n.innerText = counts[head] + '件';
+          h.appendChild(n); futureEl.appendChild(h); currentHead = head; prevYear = y;
         }
         const card = ev._feed ? attachFav(createFeedCard(ev, false), ev, false) : createEventCard(ev, false, d);
         if (!ev._feed && !card.classList.contains('feed')) {
