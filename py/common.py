@@ -8,7 +8,7 @@ py/ の運用スクリプト共通部品（標準ライブラリだけ・pip 不
 （2026-12 S3-4）。クローラー固有の部品（UA・車種判定・parts への upsert）は crawler_common.py。
 
 使い方:
-    from common import cfg, sb_select, sb_rpc, sb_upsert, sb_patch, brevo_send
+    from common import cfg, sb_select, sb_rpc, sb_upsert, sb_insert, sb_patch, brevo_send
     rows = sb_select("cars", "id,handle_name", extra="order=id")
     brevo_send({"to": [...], "subject": ..., "textContent": ...})
 
@@ -198,6 +198,12 @@ def sb_upsert(table, rows, on_conflict=None, ignore_dup=False, key=None):
     resolution = "ignore-duplicates" if ignore_dup else "merge-duplicates"
     return _request("POST", url, rows, key=key,
                     headers={"Prefer": f"resolution={resolution},return=minimal"})
+
+
+def sb_insert(table, row, key=None):
+    """POST して入れた行を返す（Prefer: return=representation）。戻りは行の配列。"""
+    return _request("POST", f"{supa_url()}/rest/v1/{table}", row, key=key,
+                    headers={"Prefer": "return=representation"})
 
 
 def sb_patch(table, row_id, data, key=None, id_col="id"):

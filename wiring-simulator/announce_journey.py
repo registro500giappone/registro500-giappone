@@ -31,38 +31,20 @@ import json
 import os
 import re
 import sys
-import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta, timezone
 
-# Windows のコンソールは既定が cp932＝日本語も⚠️も出せずに落ちる。
-if hasattr(sys.stdout, 'reconfigure'):
-    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 設定（py/.env 優先・無ければ環境変数）と Supabase REST は py/common.py を使う（2026-12 S3-4）。
+sys.path.insert(0, os.path.join(ROOT, 'py'))
+from common import supa_url, supa_key, sb_select, sb_insert, utf8_stdout  # noqa: E402
+
+# Windows のコンソールは既定が cp932＝日本語も⚠️も出せずに落ちる。
+utf8_stdout()
+
 SCHEDULE = os.path.join(ROOT, 'journey-schedule.json')
 DRAFT_DIR = os.path.join(ROOT, 'wiring-simulator', 'announce')
 BASE = 'https://www.registro500.com'
 SEP = '---'
-
-env = {}
-ENV_FILE = os.path.join(ROOT, 'py', '.env')
-if os.path.exists(ENV_FILE):
-    for line in io.open(ENV_FILE, encoding='utf-8'):
-        line = line.strip()
-        if '=' in line and not line.startswith('#'):
-            k, v = line.split('=', 1)
-            env[k] = v
-
-
-def cfg(name):
-    """py/.env を優先し、無ければ環境変数を見る（ローカル実行と CI の両対応）"""
-    return env.get(name) or os.environ.get(name)
-
-
-SUPA_URL = (cfg('SUPABASE_URL') or '').rstrip('/')
-SUPA_KEY = cfg('SUPABASE_SERVICE_KEY') or cfg('SUPABASE_KEY')
 
 
 def today_jst():
@@ -225,25 +207,6 @@ def article_state(slug):
     return json.loads(m.group(1))['state']
 
 
-def sb_get(table, params):
-    url = '%s/rest/v1/%s?%s' % (SUPA_URL, table, params)
-    req = urllib.request.Request(url, headers={
-        'apikey': SUPA_KEY, 'Authorization': 'Bearer ' + SUPA_KEY})
-    with urllib.request.urlopen(req, timeout=40) as res:
-        return json.loads(res.read().decode('utf-8'))
-
-
-def sb_insert(table, row):
-    url = '%s/rest/v1/%s' % (SUPA_URL, table)
-    req = urllib.request.Request(
-        url, data=json.dumps(row, ensure_ascii=False).encode('utf-8'),
-        headers={'apikey': SUPA_KEY, 'Authorization': 'Bearer ' + SUPA_KEY,
-                 'Content-Type': 'application/json', 'Prefer': 'return=representation'},
-        method='POST')
-    with urllib.request.urlopen(req, timeout=40) as res:
-        return json.loads(res.read().decode('utf-8'))
-
-
 def cmd_publish(sch, today, dry):
     path = draft_path(today)
     if not os.path.exists(path):
@@ -273,12 +236,11 @@ def cmd_publish(sch, today, dry):
         print('（--dry-run のため投入していません）')
         return
 
-    if not SUPA_URL or not SUPA_KEY:
+    if not supa_url() or not supa_key():
         raise SystemExit('SUPABASE_URL / SUPABASE_SERVICE_KEY がありません')
 
     # 二重投入の防止＝同じ件名の行が既にあれば何もしない
-    q = 'select=id,sent_at&title=eq.%s' % urllib.parse.quote(meta['title'], safe='')
-    if sb_get('news', q):
+    if sb_select('news', 'id,sent_at', {'title': 'eq.' + meta['title']}, paged=False):
         print('同じ件名の news が既にあります＝投入しません')
         return
 
