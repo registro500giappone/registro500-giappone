@@ -18,18 +18,14 @@
  * 必要な環境変数: SUPABASE_URL / SUPABASE_SECRET_KEY（/api/tool-notify と同じ）
  */
 
+import { json } from "../_lib/http.js";
+import { bearer, ownerOrAdmin } from "../_lib/sb.js";
+
 const FETCH_TIMEOUT_MS = 8000;
 const HEAD_LIMIT = 256 * 1024;
 const MAX_REDIRECTS = 3;
 const TITLE_MAX = 120;
 const SITE_MAX = 60;
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
-}
 
 // 外へ読みに行ってよいURLか（https・名前で指定・既定のポート・内部向けの名前でない）
 export function isSafeTarget(u) {
@@ -246,37 +242,11 @@ export async function onRequestPost({ request, env }) {
   }
   if (!url) return json({ success: false, reason: "bad_url" }, 400);
 
-  const base = env.SUPABASE_URL.replace(/\/$/, "");
-  const svc = { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}` };
-
   // 本人の確認（ログイン中で、車を登録しているオーナー）
-  const auth = request.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const token = bearer(request);
   if (!token) return json({ success: false }, 401);
-  let user;
-  try {
-    const res = await fetch(`${base}/auth/v1/user`, {
-      headers: { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return json({ success: false }, 401);
-    user = await res.json();
-  } catch (e) {
-    console.error("Auth 確認エラー:", e);
-    return json({ success: false }, 502);
-  }
-  if (!user || !user.id) return json({ success: false }, 401);
-  try {
-    const email = String(user.email || "").toLowerCase();
-    const filter = email
-      ? `or=(owner_user_id.eq.${user.id},owner_email.ilike.${encodeURIComponent(email)})`
-      : `owner_user_id=eq.${user.id}`;
-    const cRes = await fetch(`${base}/rest/v1/cars?select=document_id&${filter}&limit=1`, { headers: svc });
-    if (!cRes.ok) throw new Error(`cars HTTP ${cRes.status}`);
-    if (!(await cRes.json()).length) return json({ success: false }, 403);
-  } catch (e) {
-    console.error("車の確認エラー:", e);
-    return json({ success: false }, 502);
-  }
+  const who = await ownerOrAdmin(env, token);
+  if (!who.ok) return json({ success: false }, who.status);
 
   const empty = { success: true, url, title: null, site_name: null, published_on: null };
   try {

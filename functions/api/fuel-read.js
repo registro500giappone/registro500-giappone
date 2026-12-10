@@ -15,7 +15,9 @@
  * 必要な環境変数: SUPABASE_URL / SUPABASE_SECRET_KEY / GEMINI_API_KEY
  */
 
-const ADMIN_EMAIL = "registro500giappone@gmail.com";
+import { json } from "../_lib/http.js";
+import { sbBase, svcHeaders, bearer, ownerOrAdmin } from "../_lib/sb.js";
+
 const MODEL = "gemini-3.5-flash-lite"; // 2026-11-04 実物6枚＋メーター15台で選んだ（-latest は使わない＝中身が勝手に替わる）
 const DAILY_LIMIT = 20; // レシートとメーターを別々に撮ると1回の給油で2回使う
 const MAX_B64 = 2 * 1024 * 1024; // 縮めた写真なら 200KB 前後
@@ -29,13 +31,6 @@ liters: 給油量（数値）
 total_yen: 合計金額（「合計」の行・数値。広告の金額は拾わない）
 fuel: regular / premium / diesel のどれか（スーパーマグナム等の銘柄名はハイオク=premium）
 odometer_km: メーターの本体の距離計の数字（整数。トリップメーターの短い数字ではない。針で隠れた桁は推測せず null）`;
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
-}
 
 // AI の返事を、画面に入れてよい形だけに絞る（形の合わない値は null）
 export function cleanReading(r) {
@@ -75,37 +70,15 @@ export async function onRequestPost({ request, env }) {
     return json({ success: false, reason: "bad_image" }, 400);
   }
 
-  const base = env.SUPABASE_URL.replace(/\/$/, "");
-  const svc = { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}` };
+  const base = sbBase(env);
+  const svc = svcHeaders(env);
 
-  // 本人の確認（ログイン中で、車を登録しているオーナー）
-  const auth = request.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  // 本人の確認（ログイン中で、車を登録しているオーナー・管理人の代理入力も通す）
+  const token = bearer(request);
   if (!token) return json({ success: false }, 401);
-  let user;
-  try {
-    const res = await fetch(`${base}/auth/v1/user`, {
-      headers: { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${token}` },
-    });
-    if (!res.ok) return json({ success: false }, 401);
-    user = await res.json();
-  } catch (e) {
-    console.error("Auth 確認エラー:", e);
-    return json({ success: false }, 502);
-  }
-  if (!user || !user.id) return json({ success: false }, 401);
-  const email = String(user.email || "").toLowerCase();
-  if (email !== ADMIN_EMAIL) try {
-    const filter = email
-      ? `or=(owner_user_id.eq.${user.id},owner_email.ilike.${encodeURIComponent(email)})`
-      : `owner_user_id=eq.${user.id}`;
-    const cRes = await fetch(`${base}/rest/v1/cars?select=document_id&${filter}&limit=1`, { headers: svc });
-    if (!cRes.ok) throw new Error(`cars HTTP ${cRes.status}`);
-    if (!(await cRes.json()).length) return json({ success: false }, 403);
-  } catch (e) {
-    console.error("車の確認エラー:", e);
-    return json({ success: false }, 502);
-  }
+  const who = await ownerOrAdmin(env, token, { admin: true });
+  if (!who.ok) return json({ success: false }, who.status);
+  const user = who.user;
 
   // 1日の回数（直近24時間）。数えてから1件足す＝読み取りに失敗しても1回に数える
   try {

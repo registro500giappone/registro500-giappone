@@ -25,6 +25,10 @@
  *   SUPABASE_URL / SUPABASE_SECRET_KEY / BREVO_API_KEY
  */
 
+import { json } from "../_lib/http.js";
+import { sbBase, svcHeaders, bearer, whoami } from "../_lib/sb.js";
+import { sendBrevo } from "../_lib/brevo.js";
+
 const SENDER_EMAIL = "news@registro500.com";
 const SENDER_NAME = "Registro500 Giappone";
 
@@ -33,16 +37,7 @@ const MAX_MESSAGE = 2000;
 const MAX_PER_HOUR = 5;
 const MIN_INTERVAL_MS = 10 * 60 * 1000;
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8" },
-  });
-}
-
-function fail(message, status) {
-  return json({ success: false, error: message }, status);
-}
+const fail = (message, status) => json({ success: false, error: message }, status);
 
 export async function onRequestPost({ request, env }) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !env.BREVO_API_KEY) {
@@ -68,31 +63,21 @@ export async function onRequestPost({ request, env }) {
   if (!message) return fail("メッセージが空です。", 400);
   if (message.length > MAX_MESSAGE) return fail("メッセージが長すぎます。", 400);
 
-  const base = env.SUPABASE_URL.replace(/\/$/, "");
-  const svc = {
-    apikey: env.SUPABASE_SECRET_KEY,
-    Authorization: `Bearer ${env.SUPABASE_SECRET_KEY}`,
-  };
+  const base = sbBase(env);
+  const svc = svcHeaders(env);
 
   // 送信者＝ログイン中のユーザー。トークンを Supabase Auth に確かめさせ、メールはそこから取る
-  const auth = request.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const token = bearer(request);
   if (!token) return fail("ログインが必要です。ログインし直してください。", 401);
-
-  let sender;
-  try {
-    const res = await fetch(`${base}/auth/v1/user`, {
-      headers: { apikey: env.SUPABASE_SECRET_KEY, Authorization: `Bearer ${token}` },
-    });
-    if (res.status === 401 || res.status === 403) return fail("ログインの有効期限が切れています。ログインし直してください。", 401);
-    if (!res.ok) throw new Error(`Auth HTTP ${res.status} / ${await res.text()}`);
-    sender = await res.json();
-  } catch (e) {
-    console.error("Auth 確認エラー:", e);
-    return fail("ログイン状態の確認に失敗しました。時間をおいてお試しください。", 502);
+  const who = await whoami(base, token, env.SUPABASE_SECRET_KEY);
+  if (!who.ok) {
+    return who.status === 401
+      ? fail("ログインの有効期限が切れています。ログインし直してください。", 401)
+      : fail("ログイン状態の確認に失敗しました。時間をおいてお試しください。", 502);
   }
-  const senderEmail = String((sender && sender.email) || "").trim();
-  if (!sender || !sender.id || !senderEmail.includes("@")) {
+  const sender = who.user;
+  const senderEmail = String(sender.email || "").trim();
+  if (!senderEmail.includes("@")) {
     return fail("あなたのメールアドレスが正しく取得できていません。ログインし直してください。", 400);
   }
 
@@ -156,22 +141,13 @@ ${message}
 `;
 
   try {
-    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: {
-        "api-key": env.BREVO_API_KEY,
-        "Content-Type": "application/json",
-        accept: "application/json",
-      },
-      body: JSON.stringify({
-        sender: { name: SENDER_NAME, email: SENDER_EMAIL },
-        to: [{ email: targetEmail }],
-        replyTo: { name: senderName, email: senderEmail },
-        subject,
-        textContent: body,
-      }),
+    await sendBrevo(env.BREVO_API_KEY, {
+      sender: { name: SENDER_NAME, email: SENDER_EMAIL },
+      to: [{ email: targetEmail }],
+      replyTo: { name: senderName, email: senderEmail },
+      subject,
+      textContent: body,
     });
-    if (!res.ok) throw new Error(`Brevo HTTP ${res.status} / ${await res.text()}`);
   } catch (e) {
     console.error("Brevo 送信エラー:", e);
     return fail("メール送信に失敗しました。時間をおいてお試しください。", 502);
