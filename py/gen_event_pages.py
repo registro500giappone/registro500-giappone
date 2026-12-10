@@ -36,26 +36,21 @@ import json
 import os
 import re
 import shutil
-import sys
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urlparse
 
-from dotenv import load_dotenv
-from supabase import create_client
+from common import cfg, require, get_supabase, utf8_stdout
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+utf8_stdout()
 
 PY_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(PY_DIR)
-load_dotenv(os.path.join(PY_DIR, ".env"))
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-# DB取得用。書き込み権限のある鍵が入りうるので、生成HTMLへは絶対に埋めない。
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY") or os.environ["SUPABASE_SERVICE_KEY"]
+require("SUPABASE_URL")
+SUPABASE_URL = cfg("SUPABASE_URL")   # 生成HTMLにも埋める（公開してよい値）
+# DB取得用のキーは get_supabase(public_first=True)＝SUPABASE_KEY 優先・無ければ SUPABASE_SERVICE_KEY。
+# 書き込み権限のある鍵が入りうるので、生成HTMLへは絶対に埋めない（埋めるのは load_public_key() の値だけ）。
 
 
 def load_public_key() -> str:
@@ -552,7 +547,7 @@ def render_sitemap(live):
 
 
 def main():
-    supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+    supabase = get_supabase(public_first=True)
     cols = ("id,event_name,event_date,event_date_end,location,fee,url,"
             "description,target_car_type,owner_name,created_at")
     try:
