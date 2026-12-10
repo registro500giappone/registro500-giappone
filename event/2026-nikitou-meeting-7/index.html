@@ -120,6 +120,8 @@
   .btn-join.joined { background:var(--bg-main); color:var(--accent); border:1px solid var(--line); }
   @media (prefers-color-scheme: dark) { .btn-join.joined { background:#1a1714; } }
   .btn-join:disabled { opacity:.6; cursor:default; }
+  .join-group { margin:0 0 8px; }
+  .join-group-label { font-size:.85rem; color:var(--sub); margin:0 0 4px; }
   .join-hint { margin:0 0 12px; font-size:.9rem; color:var(--sub); }
   .join-hint a { color:var(--accent); }
   .member-video .mv-item { margin:0 0 14px; }
@@ -190,6 +192,7 @@
       <div class="join">
         <h2 id="joinHead">参加予定</h2>
         <button type="button" class="btn-join" id="joinBtn" style="display:none;">✋ 参加する</button>
+        <button type="button" class="btn-join" id="watchBtn" style="display:none;">👀 見に行く</button>
         <p class="join-hint" id="joinHint" style="display:none;"></p>
         <div id="participants" class="muted">読み込み中…</div>
       </div>
@@ -367,6 +370,7 @@ async function checkMyCar(user){
 
 function updateJoinButton(rows){
   const btn = document.getElementById('joinBtn');
+  const wbtn = document.getElementById('watchBtn');
   const hint = document.getElementById('joinHint');
   if (!btn || rgIsPast) return;  // 終了したイベントには参加ボタンを出さない
   hint.style.display = 'none';
@@ -375,53 +379,86 @@ function updateJoinButton(rows){
     btn.classList.remove('joined');
     btn.onclick = openLoginModal;
     btn.style.display = 'block';
+    wbtn.textContent = '👀 見に行く';
+    wbtn.classList.remove('joined');
+    wbtn.onclick = openLoginModal;
+    wbtn.style.display = 'block';
     return;
   }
   // event_participants は car_id だけで人を見分けており、車両未登録だと
   // 全員が同じ値に集約されて互いの参加表明を消せてしまう。ここでは登録を促す。
   if (!myCarId) {
     btn.style.display = 'none';
+    wbtn.style.display = 'none';
     hint.innerHTML = '愛車を登録すると参加表明できます。<a href="/edit">車両を登録する</a>';
     hint.style.display = 'block';
     return;
   }
-  const joined = rows.some((r) => r.car_id === myCarId);
-  btn.textContent = joined ? '✅ 参加予定です' : '✋ 参加する';
-  btn.classList.toggle('joined', joined);
-  btn.onclick = toggleJoin;
+  const mine = rows.find((r) => r.car_id === myCarId);
+  const myMode = mine ? (mine.mode === 'watch' ? 'watch' : 'join') : '';
+  btn.textContent = myMode === 'join' ? '✅ 参加予定です' : '✋ 参加する';
+  btn.classList.toggle('joined', myMode === 'join');
+  btn.onclick = () => setMode('join');
   btn.style.display = 'block';
+  wbtn.textContent = myMode === 'watch' ? '✅ 見に行く予定です' : '👀 見に行く';
+  wbtn.classList.toggle('joined', myMode === 'watch');
+  wbtn.onclick = () => setMode('watch');
+  wbtn.style.display = 'block';
 }
 
 async function refreshParticipants(){
   const box = document.getElementById('participants');
   const head = document.getElementById('joinHead');
   try {
-    const { data: rows, error } = await supabaseClient.from('event_participants')
-      .select('car_id, handle_name').eq('event_id', EVENT_ID)
-      // 並びは参加表明した順。指定しないと索引の順＝登録番号の文字順
-      // （DOC_1, DOC_10, DOC_102 …）で返ってくる（2026-11-20 実測）。
+    // 並びは参加表明した順。指定しないと索引の順＝登録番号の文字順
+    // （DOC_1, DOC_10, DOC_102 …）で返ってくる（2026-11-20 実測）。
+    const q = (cols) => supabaseClient.from('event_participants')
+      .select(cols).eq('event_id', EVENT_ID)
       .order('created_at', { ascending: true }).order('id', { ascending: true });
+    let { data: rows, error } = await q('car_id, handle_name, mode');
+    if (error) ({ data: rows, error } = await q('car_id, handle_name'));   // mode 列が無い間
     if (error) throw error;
     const list = rows || [];
-    if (list.length === 0) {
-      box.textContent = rgIsPast ? '参加表明はありませんでした。' : 'まだ参加表明はありません。';
-      box.className = 'muted';
-    } else {
-      head.textContent = list.length + '人が参加' + (rgIsPast ? 'しました' : '予定');
-      box.className = 'names';
-      box.innerHTML = '';
-      for (const row of list) {
-        // 名前から愛車のページへ行けるようにする。オーナー同士が繋がるための
-        // 導線で、ここがこのサイトの本筋（検索流入はあくまで副次的）。
-        // 同じタブで開くので、detail 側の戻るボタン（fab-nav.js）でも
-        // ブラウザの戻るでも、このイベントページへ帰ってこられる。
-        // car_id が 'ADMIN' の行は車両を持たない参加者なのでリンクにしない。
+    const joins = list.filter((r) => r.mode !== 'watch');
+    const watches = list.filter((r) => r.mode === 'watch');
+    // 名前から愛車のページへ行けるようにする。オーナー同士が繋がるための
+    // 導線で、ここがこのサイトの本筋（検索流入はあくまで副次的）。
+    // 同じタブで開くので、detail 側の戻るボタン（fab-nav.js）でも
+    // ブラウザの戻るでも、このイベントページへ帰ってこられる。
+    // car_id が 'ADMIN' の行は車両を持たない参加者なのでリンクにしない。
+    const pills = (group) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'names';
+      for (const row of group) {
         const linkable = row.car_id && row.car_id !== 'ADMIN';
         const el = document.createElement(linkable ? 'a' : 'span');
         el.className = 'name';
         if (linkable) el.href = '/detail?doc=' + encodeURIComponent(row.car_id);
         el.textContent = row.handle_name || '(名称未設定)';
-        box.appendChild(el);
+        wrap.appendChild(el);
+      }
+      return wrap;
+    };
+    head.textContent = joins.length ? joins.length + '人が参加' + (rgIsPast ? 'しました' : '予定') : '参加予定';
+    if (list.length === 0) {
+      box.textContent = rgIsPast ? '参加表明はありませんでした。' : 'まだ参加表明はありません。';
+      box.className = 'muted';
+    } else {
+      box.className = '';
+      box.innerHTML = '';
+      const groups = [['✋ 参加', joins], ['👀 見に行く', watches]].filter((g) => g[1].length);
+      for (const [label, group] of groups) {
+        const g = document.createElement('div');
+        g.className = 'join-group';
+        // 見に行く人がいるときだけ見出しを付ける（参加だけのページは従来と同じ見た目）
+        if (watches.length) {
+          const l = document.createElement('div');
+          l.className = 'join-group-label';
+          l.textContent = label;
+          g.appendChild(l);
+        }
+        g.appendChild(pills(group));
+        box.appendChild(g);
       }
     }
     updateJoinButton(list);
@@ -430,20 +467,26 @@ async function refreshParticipants(){
   }
 }
 
-async function toggleJoin(){
+async function setMode(mode){
   const btn = document.getElementById('joinBtn');
+  const wbtn = document.getElementById('watchBtn');
   if (!myCarId) return;   // 車両未登録には上で案内を出しており、ここへは来ない
-  btn.disabled = true;
+  btn.disabled = true; wbtn.disabled = true;
   try {
-    const { data: existing } = await supabaseClient.from('event_participants')
-      .select('id').eq('event_id', EVENT_ID).eq('car_id', myCarId).maybeSingle();
+    let r = await supabaseClient.from('event_participants')
+      .select('id, mode').eq('event_id', EVENT_ID).eq('car_id', myCarId).maybeSingle();
+    if (r.error) r = await supabaseClient.from('event_participants')
+      .select('id').eq('event_id', EVENT_ID).eq('car_id', myCarId).maybeSingle();   // mode 列が無い間
+    const existing = r.data;
+    // 同じ種別をもう一度押すと取り消し。ちがう種別なら入れ替える（UPDATE のポリシーは無いので delete → insert）
     if (existing) {
       const { error } = await supabaseClient.from('event_participants').delete().eq('id', existing.id);
       if (error) throw error;
-    } else {
-      const { error } = await supabaseClient.from('event_participants').insert([
-        { event_id: EVENT_ID, car_id: myCarId, handle_name: myCarHandle || 'オーナー' }
-      ]);
+    }
+    if (!existing || (existing.mode === 'watch' ? 'watch' : 'join') !== mode) {
+      const row = { event_id: EVENT_ID, car_id: myCarId, handle_name: myCarHandle || 'オーナー' };
+      if (mode === 'watch') row.mode = 'watch';   // 「参加」は mode を送らない（既定値 join）
+      const { error } = await supabaseClient.from('event_participants').insert([row]);
       if (error) throw error;
     }
     await refreshParticipants();
@@ -457,6 +500,7 @@ async function toggleJoin(){
     else alert('通信エラーが発生しました' + (code ? '（コード: ' + code + '）' : ''));
   } finally {
     btn.disabled = false;
+    wbtn.disabled = false;
   }
 }
 
