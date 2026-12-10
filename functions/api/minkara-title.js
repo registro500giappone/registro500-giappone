@@ -18,6 +18,7 @@
 
 import { json } from "../_lib/http.js";
 import { bearer, ownerOrAdmin } from "../_lib/sb.js";
+import { decodeEntities, fetchSafe } from "../_lib/head.js";
 
 const NOTE_RE = /^https:\/\/minkara\.carview\.co\.jp\/userid\/\d+\/car\/\d+\/\d+\/note\.aspx$/;
 const FETCH_TIMEOUT_MS = 8000;
@@ -38,14 +39,6 @@ export function normalizeNoteUrl(raw) {
   } catch (e) {
     return null;
   }
-}
-
-function decodeEntities(s) {
-  return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 }
 
 // <head> の文字列から og:title を取り、先頭の [車名] を落とす
@@ -121,15 +114,14 @@ export async function onRequestPost({ request, env }) {
 
   // 題名を読む
   try {
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; Registro500LinkCard/1.0; +https://www.registro500.com)",
-        Accept: "text/html",
-        "Accept-Language": "ja",
-      },
-      redirect: "follow",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    // 行き先ごとに isSafeTarget を確かめる（_lib/head.js・312 と同じ）
+    const { res, reason } = await fetchSafe(url, {
+      userAgent: "Mozilla/5.0 (compatible; Registro500LinkCard/1.0; +https://www.registro500.com)",
+      accept: "text/html",
+      timeoutMs: FETCH_TIMEOUT_MS,
+      maxRedirects: 3,
     });
+    if (!res) return json({ success: true, url, title: null, work_date: null, reason });
     if (!res.ok || !res.body) return json({ success: true, url, title: null, work_date: null, reason: `http_${res.status}` });
     const { head, workDate } = await readHeadAndDate(res);
     return json({ success: true, url, title: titleFromHead(head), work_date: workDate });
