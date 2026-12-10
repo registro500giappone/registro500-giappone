@@ -24,16 +24,11 @@ env (py/.env): SUPABASE_URL / SUPABASE_SERVICE_KEY(無ければ SUPABASE_KEY)
 import argparse
 import sys
 
-from supabase import create_client
-
-# 接続情報・ID抽出は既存スクリプトを流用（DRY）。import で .env も読まれる。
-import youtube_fetch as yf
+from common import get_supabase, utf8_stdout
+# ID の取り出しは youtube_add を流用（DRY）。
 from youtube_add import extract_video_id
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+utf8_stdout()
 
 
 def main():
@@ -60,7 +55,7 @@ def main():
     print(f"=== YouTube人手除外 {len(ids)}件 {'[DRY-RUN]' if args.dry_run else ''} ===")
     print(f"理由: {args.reason or '(未記入)'}")
 
-    supabase = create_client(yf.SUPABASE_URL, yf.SUPABASE_WRITE_KEY)
+    supabase = get_supabase()
 
     # channel_name を videos から引いて台帳に添える（存在すれば）
     res = supabase.table("videos").select("youtube_id, channel_name, title_original").in_("youtube_id", ids).execute()
