@@ -22,6 +22,9 @@
  */
 
 // 公開キー（config.js と同じ・誰に見られてもよい種類）
+import { json } from "../_lib/http.js";
+import { bearer, whoami } from "../_lib/sb.js";
+
 const PUBLISHABLE_KEY = "sb_publishable_YMQjADUCrD6BytxvcMm-lQ_7n8LMEAt";
 // つなぐ証明を渡してよい戻り先（312 の登録・マイガレージ）
 export const LINK_AUDS = [
@@ -33,12 +36,6 @@ export const LINK_AUDS = [
 const SUPABASE_URL = "https://ttlttclfovuzafvghvaq.supabase.co";
 const TTL = { link: 30 * 60, ask: 5 * 60, unlink: 5 * 60 };
 
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
-  });
-}
 
 export function b64url(bytes) {
   let s = "";
@@ -72,22 +69,14 @@ export async function onRequestPost({ request, env }) {
   else if (use === "ask" || use === "unlink") { if (aud !== "classic-cars") return json({ error: "bad_aud" }, 400); }
   else return json({ error: "bad_use" }, 400);
 
-  const auth = request.headers.get("authorization") || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const token = bearer(request);
   if (!token) return json({ error: "login" }, 401);
   const base = (env.SUPABASE_URL || SUPABASE_URL).replace(/\/$/, "");
   const asUser = { apikey: PUBLISHABLE_KEY, Authorization: `Bearer ${token}` };
 
-  let user;
-  try {
-    const res = await fetch(`${base}/auth/v1/user`, { headers: asUser });
-    if (!res.ok) return json({ error: "login" }, 401);
-    user = await res.json();
-  } catch (e) {
-    console.error("Auth 確認エラー:", e);
-    return json({ error: "upstream" }, 502);
-  }
-  if (!user || !user.id) return json({ error: "login" }, 401);
+  const who = await whoami(base, token, PUBLISHABLE_KEY);
+  if (!who.ok) return json({ error: who.status === 401 ? "login" : "upstream" }, who.status);
+  const user = who.user;
 
   const now = Math.floor(Date.now() / 1000);
   const claims = { iss: "registro500", sub: user.id, aud, use, iat: now, exp: now + TTL[use], jti: crypto.randomUUID() };
