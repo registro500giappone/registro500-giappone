@@ -851,13 +851,13 @@
   // 写真は記録を保存してから1枚ずつ送る（途中で切れても、送れた分は残る）
   async function sendPhotos(carId, recordId) {
     let failed = 0;
+    // 送り済みの写真は並び順と説明だけ直す＝1枚ずつ待たず同時に送る（新しい写真のアップロードは従来どおり1枚ずつ）
+    const updates = await Promise.all(photos.map((p, i) => p.state !== 'saved' ? null :
+      supabaseClient.from('maint_photos').update({ sort_order: i, caption: p.caption.trim() || null }).eq('id', p.row.id)));
+    updates.forEach(r => { if (r && r.error) { console.error(r.error); failed++; } });
     for (let i = 0; i < photos.length; i++) {
       const p = photos[i];
-      if (p.state === 'saved') {
-        const { error } = await supabaseClient.from('maint_photos').update({ sort_order: i, caption: p.caption.trim() || null }).eq('id', p.row.id);
-        if (error) { console.error(error); failed++; }
-        continue;
-      }
+      if (p.state === 'saved') continue;
       p.state = 'sending'; renderPhotos();
       setMsg('写真を送っています（' + (i + 1) + ' / ' + photos.length + '）…');
       try {

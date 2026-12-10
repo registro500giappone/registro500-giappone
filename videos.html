@@ -268,7 +268,6 @@
 
     let masters = { cats: [], parts: [], vehicles: [] };
     let sysCounts = {};       // system.key -> 件数
-    let currentIds = null;    // フィルタで絞ったid集合（null=制限なし）
 
     function normVeh(v){ if(v==='126')return 'fiat-126'; if(v==='500')return 'fiat-500'; return v; }
     function fmtDur(sec){ if(!sec&&sec!==0)return''; const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60; return h>0?`${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${m}:${String(s).padStart(2,'0')}`; }
@@ -286,14 +285,26 @@
       history.replaceState(null,'',qs?('?'+qs):location.pathname);
     }
 
+    // Supabase は1回の問い合わせで1000行までしか返さない＝1000行を超える表は区切って全部読む（2026-12-10：動画1,061本・車種の紐づけ1,212行で、超えた分がチャンネル別の件数や絞り込みから漏れていた）
+    async function fetchAllRows(mk){
+      const out = [];
+      for(let from=0;;from+=1000){
+        const {data,error} = await mk().range(from, from+999);
+        if(error) throw error;
+        out.push(...(data||[]));
+        if(!data || data.length<1000) break;
+      }
+      return out;
+    }
+
     async function loadMasters(){
-      const [{data:cats},{data:parts},{data:vehs},{data:vpt},{data:vv},{data:vmeta}] = await Promise.all([
+      const [{data:cats},{data:parts},{data:vehs},vpt,vv,vmeta] = await Promise.all([
         sb.from('categories').select('id,slug,name_ja,parent_id,sort_order').order('sort_order'),
         sb.from('part_tags').select('id,slug,name_ja'),
         sb.from('vehicles').select('id,slug,name_display'),
-        sb.from('video_part_tags').select('video_id,part_tag_id'),
-        sb.from('video_vehicles').select('video_id,vehicle_id'),
-        sb.from('videos').select('id,category_id,channel_name'),
+        fetchAllRows(()=>sb.from('video_part_tags').select('video_id,part_tag_id').order('video_id').order('part_tag_id')),
+        fetchAllRows(()=>sb.from('video_vehicles').select('video_id,vehicle_id').order('video_id').order('vehicle_id')),
+        fetchAllRows(()=>sb.from('videos').select('id,category_id,channel_name').order('id')),
       ]);
       masters.cats = cats||[];
       masters.parts = parts||[];
@@ -332,25 +343,19 @@
     function vehId(slug){ const v=masters.vehicles.find(x=>x.slug===slug); return v?v.id:null; }
 
     // id集合フィルタ（part / vehicle）。複数あれば積集合。
-    async function resolveIdFilter(){
-      let sets = [];
-      if(state.part){
-        const pid = partId(state.part);
-        if(pid===null) return [];
-        const {data} = await sb.from('video_part_tags').select('video_id').eq('part_tag_id',pid);
-        sets.push(new Set((data||[]).map(r=>r.video_id)));
-      }
-      if(state.vehicle){
-        const vid = vehId(state.vehicle);
-        if(vid===null) return [];
-        const {data} = await sb.from('video_vehicles').select('video_id').eq('vehicle_id',vid);
-        sets.push(new Set((data||[]).map(r=>r.video_id)));
-      }
-      if(sets.length===0) return null; // 制限なし
-      // 積集合
-      let acc = sets[0];
-      for(let i=1;i<sets.length;i++){ acc = new Set([...acc].filter(x=>sets[i].has(x))); }
-      return [...acc];
+    // 作業内容・車種の絞り込みは、紐づけの表との結合（!inner）で問い合わせの中で行う。
+    // 以前は該当する動画の id を URL に並べていた＝FIAT 500（1,009本）で URL が長すぎて 400 になり、一覧が出なかった（2026-12-10）。
+    const NO_ID = '00000000-0000-0000-0000-000000000000';
+    function idEmbeds(){
+      let e = '';
+      if(state.part) e += ',video_part_tags!inner(part_tag_id)';
+      if(state.vehicle) e += ',video_vehicles!inner(vehicle_id)';
+      return e;
+    }
+    function applyIdFilter(qy){
+      if(state.part){ qy = qy.eq('video_part_tags.part_tag_id', partId(state.part) || NO_ID); }
+      if(state.vehicle){ qy = qy.eq('video_vehicles.vehicle_id', vehId(state.vehicle) || NO_ID); }
+      return qy;
     }
 
     // 検索語の言い換え。単独の「ロック」「ラッチ」はブロック・クラッチに当たるため、ドアの錠前の語に読み替える。
@@ -367,9 +372,9 @@
     let searchBody = false;  // true＝題名で0件だったので本文まで広げて探している
 
     function buildQuery(forCount){
-      let qy = sb.from('videos').select('id,youtube_id,title_ja,title_original,channel_name,duration_seconds,thumbnail_url,view_count,has_captions,embeddable,has_steps,source_tier,recommended_by_name', forCount?{count:'exact',head:true}:{});
+      let qy = sb.from('videos').select(VIDEO_COLS + idEmbeds(), forCount?{count:'exact',head:true}:{});
       if(state.system){ const ids=systemCatIds(state.system); qy=qy.in('category_id', ids.length?ids:['00000000-0000-0000-0000-000000000000']); }
-      if(currentIds!==null){ qy=qy.in('id', currentIds.length?currentIds:['00000000-0000-0000-0000-000000000000']); }
+      qy = applyIdFilter(qy);
       if(state.channel){ qy=qy.eq('channel_name', state.channel); }
       if(state.q){
         // 語ごとに AND。各語は言い換え（SEARCH_SYN）に広げて OR。題名で0件のときだけ手順・解説の本文（search_text）まで探す。
@@ -382,15 +387,13 @@
       return qy;
     }
 
-    async function renderCounts(){
-      // 系統ごとの件数（おおまかな器の充実度を見せる）
+    function renderCounts(){
+      // 系統ごとの件数（おおまかな器の充実度を見せる）。読み込み済みの全動画（masters.vmeta）から数える＝系統ごとに問い合わせない
       sysCounts = {};
-      await Promise.all(SYSTEMS.map(async sys=>{
-        const ids = systemCatIds(sys.key);
-        if(!ids.length){ sysCounts[sys.key]=0; return; }
-        const {count} = await sb.from('videos').select('id',{count:'exact',head:true}).in('category_id',ids);
-        sysCounts[sys.key]=count||0;
-      }));
+      SYSTEMS.forEach(sys=>{
+        const ids = new Set(systemCatIds(sys.key));
+        sysCounts[sys.key] = ids.size ? masters.vmeta.filter(v=>ids.has(v.category_id)).length : 0;
+      });
     }
 
     // チャンネル絞り込みselectを生成（本数の多い順。主軸は箇所別のまま、信頼ショップのカタログ閲覧を補助）
@@ -475,14 +478,13 @@
       shelvesEl.style.display='block';
 
       // 棚モードでも車種フィルタは適用（part/channel/q/cc は棚モードでは常に空）
-      currentIds = await resolveIdFilter();
 
       const active = SYSTEMS.filter(sys => (sysCounts[sys.key]||0) > 0);
       const results = await Promise.all(active.map(async sys=>{
         const ids = systemCatIds(sys.key);
-        let qy = sb.from('videos').select(VIDEO_COLS)
-          .in('category_id', ids.length?ids:['00000000-0000-0000-0000-000000000000']);
-        if(currentIds!==null){ qy = qy.in('id', currentIds.length?currentIds:['00000000-0000-0000-0000-000000000000']); }
+        let qy = sb.from('videos').select(VIDEO_COLS + idEmbeds())
+          .in('category_id', ids.length?ids:[NO_ID]);
+        qy = applyIdFilter(qy);
         const {data} = await qy
           .order('is_howto',{ascending:false})
           .order('is_categorized',{ascending:false})
@@ -526,7 +528,6 @@
       document.getElementById('moreWrap').style.display='none';
 
       if(reset){
-        currentIds = await resolveIdFilter();
         searchBody = false;
         let {count} = await buildQuery(true);
         if(!count && state.q){ searchBody = true; ({count} = await buildQuery(true)); }
@@ -587,7 +588,7 @@
     (async function init(){
       try{
         await loadMasters();
-        await renderCounts();
+        renderCounts();
         populateChannels();
         renderControls();
         await loadList(true);
