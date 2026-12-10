@@ -8,18 +8,20 @@
  * 守る線:
  *   - ログイン中で、車を登録しているオーナー（または管理人）からの要求だけ受ける
  *   - 1人1日（直近24時間）20回まで。数えるために fuel_read_log へ「誰がいつ」だけを残す
+ *     （車の確認・数える・足すは DB の関数 fuel_read_take() が本人のトークンでまとめて行う＝秘密キーを使わない。
+ *      回数の上限 20 も関数の中にある）
  *   - 写真は読むだけで保存しない（レシートに氏名・カード番号の一部・店の住所が写るため）
  *   - 読み取りは Gemini の有料枠のキー（送った写真は学習に使われない）
  *   - 読めた値は画面の確認欄に入れるだけ。保存するかはオーナーが決める
  *
- * 必要な環境変数: SUPABASE_URL / SUPABASE_SECRET_KEY / GEMINI_API_KEY
+ * 必要な環境変数: SUPABASE_URL / GEMINI_API_KEY（SUPABASE_PUBLISHABLE_KEY は無ければ config.js と同じ公開キー）
  */
 
 import { json } from "../_lib/http.js";
-import { sbBase, svcHeaders, bearer, ownerOrAdmin } from "../_lib/sb.js";
+import { sbBase, bearer } from "../_lib/sb.js";
 
 const MODEL = "gemini-3.5-flash-lite"; // 2026-11-04 実物6枚＋メーター15台で選んだ（-latest は使わない＝中身が勝手に替わる）
-const DAILY_LIMIT = 20; // レシートとメーターを別々に撮ると1回の給油で2回使う
+const PUBLISHABLE = "sb_publishable_YMQjADUCrD6BytxvcMm-lQ_7n8LMEAt";
 const MAX_B64 = 2 * 1024 * 1024; // 縮めた写真なら 200KB 前後
 const TIMEOUT_MS = 20000;
 
@@ -55,7 +57,7 @@ export function cleanReading(r) {
 }
 
 export async function onRequestPost({ request, env }) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY || !env.GEMINI_API_KEY) {
+  if (!env.SUPABASE_URL || !env.GEMINI_API_KEY) {
     console.error("環境変数が未設定です");
     return json({ success: false }, 500);
   }
@@ -70,30 +72,24 @@ export async function onRequestPost({ request, env }) {
     return json({ success: false, reason: "bad_image" }, 400);
   }
 
-  const base = sbBase(env);
-  const svc = svcHeaders(env);
-
-  // 本人の確認（ログイン中で、車を登録しているオーナー・管理人の代理入力も通す）
+  // 本人の確認と1日の回数（直近24時間・20回まで）を DB の関数1回で。
+  // 車の確認（管理人は代理入力で車が無くても通す）→ロック→数える→足す＝読み取りに失敗しても1回に数える
   const token = bearer(request);
   if (!token) return json({ success: false }, 401);
-  const who = await ownerOrAdmin(env, token, { admin: true });
-  if (!who.ok) return json({ success: false }, who.status);
-  const user = who.user;
-
-  // 1日の回数（直近24時間）。数えてから1件足す＝読み取りに失敗しても1回に数える
   try {
-    const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-    const lRes = await fetch(
-      `${base}/rest/v1/fuel_read_log?select=id&user_id=eq.${user.id}&created_at=gte.${encodeURIComponent(since)}&limit=${DAILY_LIMIT}`,
-      { headers: svc });
-    if (!lRes.ok) throw new Error(`log HTTP ${lRes.status}`);
-    if ((await lRes.json()).length >= DAILY_LIMIT) return json({ success: false, reason: "daily_limit" }, 429);
-    const iRes = await fetch(`${base}/rest/v1/fuel_read_log`, {
+    const key = env.SUPABASE_PUBLISHABLE_KEY || PUBLISHABLE;
+    const res = await fetch(`${sbBase(env)}/rest/v1/rpc/fuel_read_take`, {
       method: "POST",
-      headers: { ...svc, "Content-Type": "application/json", Prefer: "return=minimal" },
-      body: JSON.stringify({ user_id: user.id }),
+      headers: { apikey: key, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: "{}",
     });
-    if (!iRes.ok) throw new Error(`log insert HTTP ${iRes.status}`);
+    if (res.status === 401) return json({ success: false }, 401);
+    if (!res.ok) throw new Error(`fuel_read_take HTTP ${res.status}`);
+    const took = await res.json();
+    if (took === "no_auth") return json({ success: false }, 401);
+    if (took === "no_car") return json({ success: false }, 403);
+    if (took === "limit") return json({ success: false, reason: "daily_limit" }, 429);
+    if (took !== "ok") throw new Error(`fuel_read_take ${took}`);
   } catch (e) {
     console.error("回数の確認エラー:", e);
     return json({ success: false }, 502);
