@@ -31,7 +31,9 @@ find . -name '*.html' -not -path './.git/*' -print0 \
       -e "s|(src=\"/?rg-util\.js)\"|\1?v=${VERSION}\"|g" \
       -e "s|(src=\"/?rg-login\.js)\"|\1?v=${VERSION}\"|g" \
       -e "s|(href=\"/?event-page\.css)\"|\1?v=${VERSION}\"|g" \
-      -e "s|(src=\"/?event-page\.js)\"|\1?v=${VERSION}\"|g"
+      -e "s|(src=\"/?event-page\.js)\"|\1?v=${VERSION}\"|g" \
+      -e "s|(href=\"/?top\.css)\"|\1?v=${VERSION}\"|g" \
+      -e "s|(src=\"/?top\.js)\"|\1?v=${VERSION}\"|g"
 
 echo "==========================================="
 echo "  CACHE_VERSION -> ${VERSION}"
