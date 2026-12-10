@@ -1,0 +1,50 @@
+name: 差分があればコミットして push（3回まで再試行）
+description: >
+  git add は呼び出し側で済ませておく（⛔ git add -A は使わない＝ファイル名を明示する）。
+  ステージ済みの差分が無ければ何もしない。push が弾かれたら rebase して3回まで試す。
+
+# ⚠️⛔ message に [skip ci] を書かない＝Cloudflare Pages も同じ文言を見てビルドを止めるため、
+#   書き換えても本番に出ない（2026-08-28 の連載開始日に実際に踏んだ）。
+#   [skip actions] は GitHub Actions だけがスキップし、Pages はデプロイする。
+#   下の手順で [skip ci] を含む message は失敗させる。
+
+inputs:
+  message:
+    description: コミットメッセージ（末尾に [skip actions] を付ける）
+    required: true
+  nochange:
+    description: 差分が無いときに出す一言
+    required: false
+    default: 変更なし — スキップ
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        MSG: ${{ inputs.message }}
+        NOCHANGE: ${{ inputs.nochange }}
+      run: |
+        case "$MSG" in
+          *"[skip ci]"*|*"[ci skip]"*)
+            echo "::error::コミットメッセージに [skip ci] があります（Pages のデプロイも止まる）。[skip actions] を使ってください"
+            exit 1 ;;
+        esac
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        if git diff --cached --quiet; then
+          echo "$NOCHANGE"
+          exit 0
+        fi
+        git commit -m "$MSG"
+        ok=0
+        for n in 1 2 3; do
+          if git push; then ok=1; break; fi
+          echo "push が弾かれました（試行 $n）— rebase して再試行します"
+          git pull --rebase origin main || true
+          sleep 5
+        done
+        if [ "$ok" != "1" ]; then
+          echo "::error::3回試しても push できませんでした（手動で確認してください）"
+          exit 1
+        fi

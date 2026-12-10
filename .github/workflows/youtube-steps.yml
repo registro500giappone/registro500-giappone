@@ -13,6 +13,12 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
+# 同じワークフローが重なったら待たせる（キャンセルしない）。別のワークフローとの push の衝突は
+# commit-push の再試行で吸収する（共通の group にすると、待ちが2本目に来た時点で先の待ちが消される）。
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   generate-steps:
     runs-on: ubuntu-latest
@@ -43,24 +49,11 @@ jobs:
       - name: 動画sitemap 再生成
         run: python py/gen_video_sitemap.py
 
-      - name: sitemap-videos.xml に差分があればコミット
+      - name: コミットするファイルを選ぶ
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add sitemap-videos.xml
-          if git diff --cached --quiet; then
-            echo "sitemap 変更なし — スキップ"
-          else
-            git commit -m "chore(sitemap): 動画sitemap再生成 [skip actions]"
-            ok=0
-            for n in 1 2 3; do
-              if git push; then ok=1; break; fi
-              echo "push が弾かれました（試行 $n）— rebase して再試行します"
-              git pull --rebase origin main || true
-              sleep 5
-            done
-            if [ "$ok" != "1" ]; then
-              echo "::error::3回試しても push できませんでした（手動で確認してください）"
-              exit 1
-            fi
-          fi
+      - name: sitemap-videos.xml に差分があればコミット（push は3回まで再試行）
+        uses: ./.github/actions/commit-push
+        with:
+          message: "chore(sitemap): 動画sitemap再生成 [skip actions]"
+          nochange: "sitemap 変更なし — スキップ"

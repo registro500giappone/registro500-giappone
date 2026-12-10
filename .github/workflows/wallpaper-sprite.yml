@@ -17,6 +17,12 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
+# 同じワークフローが重なったら待たせる（キャンセルしない）。別のワークフローとの push の衝突は
+# commit-push の再試行で吸収する（共通の group にすると、待ちが2本目に来た時点で先の待ちが消される）。
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -70,27 +76,12 @@ jobs:
         continue-on-error: true
         run: python py/warm_og_cards.py
 
-      - name: 差分があればコミット
+      - name: コミットするファイルを選ぶ
         # ⛔ git add -A は使わない（関係ないファイルを巻き込まないため・ファイル名を明示する）
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add wallpaper/dist/sprite.webp wallpaper/dist/manifest.json card-thumbs og/garage-ja.jpg
-          if git diff --cached --quiet; then
-            echo "タイルの変更なし — スキップ"
-          else
-            # ⚠️⛔[skip ci] にしない＝Cloudflare Pages も同じ文言でビルドを止めるため、
-            #   焼き直しても本番に出ない。[skip actions] は Actions だけがスキップする。
-            git commit -m "chore(wallpaper): タイルのスプライト・一覧用の小さな写真を再生成 [skip actions]"
-            ok=0
-            for n in 1 2 3; do
-              if git push; then ok=1; break; fi
-              echo "push が弾かれました（試行 $n）— rebase して再試行します"
-              git pull --rebase origin main || true
-              sleep 5
-            done
-            if [ "$ok" != "1" ]; then
-              echo "::error::3回試しても push できませんでした（手動で確認してください）"
-              exit 1
-            fi
-          fi
+      - name: 差分があればコミット（push は3回まで再試行）
+        uses: ./.github/actions/commit-push
+        with:
+          message: "chore(wallpaper): タイルのスプライト・一覧用の小さな写真を再生成 [skip actions]"
+          nochange: "タイルの変更なし — スキップ"
