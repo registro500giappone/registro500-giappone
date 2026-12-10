@@ -19,6 +19,12 @@ on:
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
+# 同じワークフローが重なったら待たせる（キャンセルしない）。別のワークフローとの push の衝突は
+# commit-push の再試行で吸収する（共通の group にすると、待ちが2本目に来た時点で先の待ちが消される）。
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -41,34 +47,18 @@ jobs:
         # 既にあるファイルは触らない（手で直した文面を上書きしない）。
         run: python wiring-simulator/announce_journey.py --draft
 
-      - name: 差分があればコミット
+      - name: コミットするファイルを選ぶ
         # ⛔ git add -A は使わない（関係ないファイルを巻き込まないため・ファイル名を明示する）
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add wiring-journey.html wiring-journey-*.html robots.txt
           git add en/wiring-journey-*.html it/wiring-journey-*.html
           if [ -d wiring-simulator/announce ]; then git add wiring-simulator/announce; fi
           if [ -f sitemap-journey.xml ]; then git add sitemap-journey.xml; fi
-          if git diff --cached --quiet; then
-            echo "公開状態の変更なし — スキップ"
-          else
-            # ⚠️⛔[skip ci] にしない＝Cloudflare Pages も同じ文言を見てビルドをスキップするため、
-            #   公開状態を書き換えても本番に出ない（2026-08-28 の連載開始日に実際に踏んだ）。
-            #   [skip actions] は GitHub Actions だけがスキップし、Pages はデプロイする。
-            git commit -m "chore(wiring-journey): 週刊連載の公開状態を更新 [skip actions]"
-            ok=0
-            for n in 1 2 3; do
-              if git push; then ok=1; break; fi
-              echo "push が弾かれました（試行 $n）— rebase して再試行します"
-              git pull --rebase origin main || true
-              sleep 5
-            done
-            if [ "$ok" != "1" ]; then
-              echo "::error::3回試しても push できませんでした（手動で確認してください）"
-              exit 1
-            fi
-          fi
+      - name: 差分があればコミット（push は3回まで再試行）
+        uses: ./.github/actions/commit-push
+        with:
+          message: "chore(wiring-journey): 週刊連載の公開状態を更新 [skip actions]"
+          nochange: "公開状態の変更なし — スキップ"
 
       # ⚠️投入を push の後に置いている＝push が失敗した週に告知だけ飛ぶのを防ぐため。
       # 下書きが無い日／skip: true の日は何もせず正常終了する（毎日流しても静か）。

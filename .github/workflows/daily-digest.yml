@@ -34,14 +34,12 @@ jobs:
 
       # send_digest.py は標準ライブラリだけで動くので pip install は不要
 
-      - name: .env 作成
-        run: |
-          echo "SUPABASE_URL=${{ secrets.SUPABASE_URL }}" > py/.env
-          echo "SUPABASE_KEY=${{ secrets.SUPABASE_KEY }}" >> py/.env
-          echo "SUPABASE_SERVICE_KEY=${{ secrets.SUPABASE_SERVICE_KEY }}" >> py/.env
-          echo "BREVO_API_KEY=${{ secrets.BREVO_API_KEY }}" >> py/.env
-
       - name: ダイジェスト配信
+        # 秘密は py/.env に書かず、このステップの環境変数で渡す（py/common.py の cfg が環境変数から読む）
         env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
           DIGEST_DRY_RUN: ${{ inputs.dry_run || 'false' }}
         run: python py/send_digest.py
