@@ -1,0 +1,114 @@
+/* イベント個別ページ（/event/<slug>/）の共通の見た目。py/gen_event_pages.py が各ページから読む（S3-1・2026-12-10）。
+   ⚠️ページは6時間おきに生成し直される。ここを直せば全ページに効く＝生成物（event フォルダの各 index.html）は直接いじらない */
+  :root { --bg-main:#f5f0e6; --card-bg:#fffefb; --accent:#1f5c3d; --text-main:#2e2a24; --sub:#7a705f; --line:#d6c9b0; --nav:#1A1A18; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg-main:#1a1714; --card-bg:#2b2721; --accent:#7fb894; --text-main:#ece6d9; --sub:#a89e8c; --line:#403a30; }
+  }
+  * { box-sizing:border-box; }
+  body { font-family:system-ui,sans-serif; background:var(--bg-main); color:var(--text-main); margin:0; padding:0 0 90px; line-height:1.6; }
+
+  /* サイトの一部だと分かるように、動画ページ(video.html)と同じ形のバーを載せる */
+  .ev-nav { position:sticky; top:0; z-index:50; height:46px; background:var(--nav);
+             display:flex; align-items:center; justify-content:space-between; padding:0 18px; }
+  .ev-nav a { color:rgba(255,255,255,.8); text-decoration:none; font-size:.82rem; letter-spacing:.06em; }
+  .ev-nav a:hover { color:#fff; }
+  .ev-nav .brand { letter-spacing:.25em; text-transform:uppercase; font-size:.72rem; color:rgba(255,255,255,.6); }
+
+  .page { max-width:800px; margin:0 auto; padding:18px 16px 0; }
+  .card { background:var(--card-bg); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+
+  /* 日付はこのページの主役。行の一つに埋めず、上に置いて最初に目に入るようにする */
+  .hero { background:var(--accent); color:#fff; padding:16px 22px 14px; }
+  .hero.past { background:#6b7280; }
+  .hero-y { font-size:.8rem; opacity:.85; letter-spacing:.08em; }
+  .hero-d { font-size:1.75rem; font-weight:700; line-height:1.25; margin-top:2px; }
+  .hero-d .wd { font-size:1.1rem; font-weight:600; margin-left:2px; }
+  .hero-sub { font-size:.95rem; opacity:.92; margin-top:2px; }
+  .hero-cd { display:inline-block; margin-top:10px; background:rgba(255,255,255,.18);
+              border-radius:999px; padding:3px 14px; font-size:.85rem; font-weight:600; }
+
+  .body { padding:18px 22px 22px; }
+  h1 { font-size:1.4rem; margin:0 0 .6em; line-height:1.4; }
+  .badge { display:inline-block; font-size:.72rem; border-radius:5px; padding:3px 9px;
+            vertical-align:middle; margin-left:8px; font-weight:600; }
+  .b500 { background:#e7efe7; color:#1f5c3d; }
+  .b126 { background:#ffedd5; color:#9a3412; }
+  .row { display:flex; gap:12px; padding:10px 0; border-top:1px solid var(--line); }
+  .lbl { flex:0 0 5.5em; color:var(--sub); font-size:.85rem; }
+  .val { flex:1; }
+
+  .btn { display:block; text-align:center; text-decoration:none; border-radius:10px;
+          padding:11px 16px; font-size:.95rem; font-weight:600; margin-top:12px; }
+  /* 絵文字は環境によって豆腐や黒塗りになる（🗺で実際に発生）ので、ボタンには使わない */
+  .btn-map { background:var(--bg-main); color:var(--accent); border:1px solid var(--line); }
+  .btn-ext { background:var(--accent); color:#fff; }
+  .btn-ext::after { content:" →"; }
+  .ext-host { text-align:center; font-size:.78rem; color:var(--sub); margin:6px 0 0; word-break:break-all; }
+  /* 共有は「行く人が仲間を誘う」動線なので参加予定の直後に置く。地図と同じ控えめな見た目にして、
+     このページで一番押してほしい参加ボタン（塗り）と主役を争わせない。button なので font 継承が要る */
+  .btn-share { background:var(--bg-main); color:var(--accent); border:1px solid var(--line);
+                width:100%; cursor:pointer; font-family:inherit; }
+  @media (prefers-color-scheme: dark) { .btn-map, .btn-share { background:#1a1714; } }
+
+  .desc { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+  .desc a { color:var(--accent); word-break:break-all; }
+  .join { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+  .join h2 { font-size:1rem; margin:0 0 .6em; }
+  .names { display:flex; flex-wrap:wrap; gap:6px; }
+  .name { background:var(--bg-main); border:1px solid var(--line); border-radius:999px; padding:4px 13px; font-size:.88rem; }
+  a.name { color:var(--accent); text-decoration:none; font-weight:600; }
+  a.name:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+  @media (prefers-color-scheme: dark) { .name { background:#1a1714; } }
+  .muted { color:var(--sub); font-size:.9rem; }
+  .foot { margin-top:20px; font-size:.8rem; color:var(--sub); }
+  .back-bottom { display:block; text-align:center; margin:18px 0 0; padding:12px;
+                  color:var(--accent); text-decoration:none; font-size:.92rem; }
+
+  /* 参加表明ボタン（video.htmlのいいねボタンと同じ位置づけ。終了イベントではJSが隠す） */
+  .btn-join { display:block; width:100%; text-align:center; border:0; border-radius:10px;
+               padding:11px 16px; font-size:.95rem; font-weight:700; margin:0 0 12px;
+               background:var(--accent); color:#fff; cursor:pointer; }
+  .btn-join.joined { background:var(--bg-main); color:var(--accent); border:1px solid var(--line); }
+  @media (prefers-color-scheme: dark) { .btn-join.joined { background:#1a1714; } }
+  .btn-join:disabled { opacity:.6; cursor:default; }
+  .join-group { margin:0 0 8px; }
+  .join-group-label { font-size:.85rem; color:var(--sub); margin:0 0 4px; }
+  .join-hint { margin:0 0 12px; font-size:.9rem; color:var(--sub); }
+  .join-hint a { color:var(--accent); }
+  .member-video .mv-item { margin:0 0 14px; }
+  .member-video .mv-title { font-size:.9rem; margin:0 0 6px; }
+  .member-video iframe { display:block; width:100%; max-width:360px; aspect-ratio:9/16; border:0; border-radius:10px; margin:0 auto; }
+  .member-video iframe.wide { max-width:100%; aspect-ratio:16/9; }
+  .member-video h3 { font-size:.95rem; margin:18px 0 8px; }
+  .member-video .mv-by { font-size:.8rem; color:var(--sub); margin:4px 0 0; text-align:center; }
+  .member-video .mv-by button { background:none; border:0; color:var(--sub); text-decoration:underline; cursor:pointer; font-size:.8rem; }
+  .member-video .mv-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:6px; }
+  .member-video .mv-grid a { display:block; aspect-ratio:1; overflow:hidden; border-radius:8px; background:var(--line); }
+  .member-video .mv-grid img { width:100%; height:100%; object-fit:cover; display:block; }
+  .member-video .mv-post { margin-top:16px; padding:12px; border:1px solid var(--line); border-radius:10px; }
+  .member-video .mv-post input[type=url] { width:100%; box-sizing:border-box; padding:8px; border:1px solid var(--line); border-radius:8px; font-size:16px; }
+  .member-video .mv-post .row { display:flex; gap:8px; margin:6px 0 12px; }
+  .member-video .mv-post .row button, .member-video .mv-post label.btn-file { flex:0 0 auto; padding:8px 14px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; font-size:.9rem; }
+  .member-video .mv-post input[type=file] { display:none; }
+  .member-video .mv-post select { font-size:16px; padding:4px 6px; border:1px solid var(--line); border-radius:6px; margin-left:4px; }
+  .member-video .mv-msg { font-size:.85rem; color:var(--sub); margin:4px 0 0; }
+  #mvViewer { position:fixed; inset:0; background:rgba(0,0,0,.9); display:none; z-index:1000; align-items:center; justify-content:center; flex-direction:column; }
+  #mvViewer img { max-width:100%; max-height:85vh; }
+  #mvViewer p { color:#ddd; font-size:.85rem; margin:8px; }
+  #mvViewer button { background:none; border:1px solid #888; color:#eee; border-radius:8px; padding:6px 12px; margin:0 4px; cursor:pointer; }
+
+  /* ログインモーダルの枠（中のログイン欄は共通の rg-login.js。配色だけこのページの変数に合わせる） */
+  #loginModal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:10000;
+                 align-items:center; justify-content:center; padding:16px; }
+  #loginModal .box { background:var(--card-bg); color:var(--text-main); padding:26px 22px; border-radius:16px;
+                       max-width:340px; width:100%; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,.25); }
+  #loginModal input { padding:11px; border:1px solid var(--line); border-radius:8px; font-size:15px;
+                        width:100%; background:var(--bg-main); color:var(--text-main); }
+  /* ログイン欄（rg-login.js）を今の見た目に合わせる上書き */
+  #rgLogin .rgl-main { border-radius:8px; font:revert; font-size:.95rem; font-weight:700; color:#fff; }
+  #rgLogin .rgl-link { font:revert; font-size:13px; padding:1px 6px; }
+  #rgLogin .rgl-clear { font-size:12px; color:var(--sub); padding:0; }
+  #rgLogin .rgl-code { font-size:22px!important; }
+  #rgLogin .rgl-msg { font-size:13px; margin:0; }
+  #rgLogin [data-rgl="error"] { text-align:center; margin:-2px 0 0; }
+  #rgLogin .rgl-ok { color:#2e7d32; }
