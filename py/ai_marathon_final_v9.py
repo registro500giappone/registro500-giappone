@@ -1,20 +1,17 @@
 import google.generativeai as genai
-import os
 import re
 import json
 import time
-from supabase import create_client
-from dotenv import load_dotenv
+from common import cfg, require, get_supabase
 
 # --- 設定 ---
-load_dotenv(os.path.join(os.path.dirname(__file__), '.env'))
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-# 書込用キーは SUPABASE_SERVICE_KEY を優先（ローカルの SUPABASE_KEY は公開キーで書けない）
-SUPABASE_KEY = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ["SUPABASE_KEY"]
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+# py/.env（無ければ環境変数）を common.cfg で読む。書込用キーは SUPABASE_SERVICE_KEY を優先
+# （ローカルの SUPABASE_KEY は公開キーで書けない）＝get_supabase() の既定。
+require("SUPABASE_URL", "GEMINI_API_KEY")
+GEMINI_API_KEY = cfg("GEMINI_API_KEY")
 # ------------------------------------
 
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+supabase = get_supabase()
 genai.configure(api_key=GEMINI_API_KEY)
 MODEL_NAME = 'models/gemini-flash-lite-latest'
 model = genai.GenerativeModel(MODEL_NAME)
