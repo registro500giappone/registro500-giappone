@@ -20,6 +20,7 @@
 
 import { json } from "../_lib/http.js";
 import { bearer, ownerOrAdmin } from "../_lib/sb.js";
+import { isSafeTarget, clean, metaContent, titleFromHead as headTitle, fetchSafe } from "../_lib/head.js";
 
 const FETCH_TIMEOUT_MS = 8000;
 const HEAD_LIMIT = 256 * 1024;
@@ -27,17 +28,7 @@ const MAX_REDIRECTS = 3;
 const TITLE_MAX = 120;
 const SITE_MAX = 60;
 
-// 外へ読みに行ってよいURLか（https・名前で指定・既定のポート・内部向けの名前でない）
-export function isSafeTarget(u) {
-  if (u.protocol !== "https:") return false;
-  if (u.username || u.password) return false;
-  if (u.port && u.port !== "443") return false;
-  const h = u.hostname.toLowerCase().replace(/\.$/, "");
-  if (!h || !h.includes(".")) return false;
-  if (h.startsWith("[") || /^[\d.]+$/.test(h) || /^0x/i.test(h)) return false; // IP直書き
-  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|arpa|test|invalid)$/.test(h)) return false;
-  return true;
-}
+export { isSafeTarget }; // _lib/head.js（従来どおりここからも読める）
 
 // 貼られたURLをそろえる（# と広告計測の utm_* などを落とす・それ以外のクエリは残す＝?p=123 型のブログがある）
 export function normalizeArticleUrl(raw) {
@@ -58,39 +49,7 @@ export function normalizeArticleUrl(raw) {
   }
 }
 
-function decodeEntities(s) {
-  return s
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
-    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
-}
-
-function clean(s, max) {
-  const t = decodeEntities(String(s || "")).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
-  return t ? t.slice(0, max) : null;
-}
-
-// <meta property|name="key" content="…"> を拾う（属性の順番は問わない）
-function metaContent(head, keys) {
-  const metas = head.match(/<meta\b[^>]*>/gi) || [];
-  for (const key of keys) {
-    const re = new RegExp(`(?:property|name|itemprop)\\s*=\\s*["']${key.replace(/[.:]/g, "\\$&")}["']`, "i");
-    for (const m of metas) {
-      if (!re.test(m)) continue;
-      const c = m.match(/content\s*=\s*"([^"]*)"/i) || m.match(/content\s*=\s*'([^']*)'/i);
-      if (c && c[1].trim()) return c[1];
-    }
-  }
-  return null;
-}
-
-export function titleFromHead(head) {
-  const t = metaContent(head, ["og:title", "twitter:title"]);
-  if (t) return clean(t, TITLE_MAX);
-  const m = head.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-  return m ? clean(m[1], TITLE_MAX) : null;
-}
+export const titleFromHead = (head) => headTitle(head, TITLE_MAX);
 
 export function siteFromHead(head, finalUrl) {
   const s = metaContent(head, ["og:site_name", "application-name"]);
@@ -199,34 +158,13 @@ function decodeHead(res, chunks, total) {
   return i === -1 ? text : text.slice(0, i);
 }
 
-// リダイレクトを1段ずつ追い、行き先ごとに isSafeTarget を確かめる
-async function fetchArticle(url) {
-  let cur = url;
-  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    const res = await fetch(cur, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (compatible; Registro500LinkCard/1.0; +https://www.registro500.com)",
-        Accept: "text/html,application/xhtml+xml",
-        "Accept-Language": "ja",
-      },
-      redirect: "manual",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (res.status >= 300 && res.status < 400) {
-      const loc = res.headers.get("location");
-      try { await res.body?.cancel(); } catch (e) {}
-      if (!loc) return { res: null, reason: "bad_redirect" };
-      let next;
-      try { next = new URL(loc, cur); } catch (e) { return { res: null, reason: "bad_redirect" }; }
-      if (next.protocol === "http:") next.protocol = "https:";
-      if (!isSafeTarget(next)) return { res: null, reason: "unsafe_redirect" };
-      cur = next.toString();
-      continue;
-    }
-    return { res, finalUrl: cur };
-  }
-  return { res: null, reason: "too_many_redirects" };
-}
+// リダイレクトを1段ずつ追い、行き先ごとに isSafeTarget を確かめる（_lib/head.js）
+const fetchArticle = (url) => fetchSafe(url, {
+  userAgent: "Mozilla/5.0 (compatible; Registro500LinkCard/1.0; +https://www.registro500.com)",
+  accept: "text/html,application/xhtml+xml",
+  timeoutMs: FETCH_TIMEOUT_MS,
+  maxRedirects: MAX_REDIRECTS,
+});
 
 export async function onRequestPost({ request, env }) {
   if (!env.SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
