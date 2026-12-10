@@ -30,10 +30,6 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" as="image" href="/wiring-img/it/kp00.webp" fetchpriority="high">
 <style>
-  .lead .lang { white-space:nowrap; margin-left:10px; }
-  .lead .lang a { color:var(--accent); text-decoration:none; font-weight:600; }
-  .lead .lang a:hover { text-decoration:underline; }
-  .lead .lang i { font-style:normal; color:var(--sub); margin:0 5px; }
   :root { --bg:#eceef1; --panel:#fff; --ink:#1c2230; --sub:#6b7280; --accent:#c0392b; --line:#e3e6ea; }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#0f1216; --panel:#1c2027; --ink:#e8eaed; --sub:#9aa2ad; --accent:#e05a47; --line:#2a2f38; }
@@ -41,7 +37,7 @@
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; display:flex; flex-direction:column; height:100vh; overflow:hidden;
-         font-family:-apple-system,"Segoe UI","Hiragino Kaku Gothic ProN","Yu Gothic UI",sans-serif;
+         font-family:-apple-system,"Segoe UI",sans-serif;
          background:var(--bg); color:var(--ink); }
   header { position:relative; flex:none; display:flex; align-items:center; gap:10px; padding:calc(8px + env(safe-area-inset-top)) 12px 8px;
            border-bottom:1px solid var(--line); background:var(--panel); }
@@ -73,8 +69,7 @@
          box-shadow:0 1px 8px rgba(0,0,0,.12); cursor:zoom-in;
          touch-action:none; transform-origin:0 0; transition:transform .15s ease-out; }
   #msg { position:absolute; font-size:13px; color:var(--sub); }
-  /* 端子番号オーバーレイ：画像と同じ座標系(1684x2382)のSVGを #img に重ね、
-     同じ transform を適用してズーム・パンに追従させる（画像は一切触らない） */
+
   #tlayer { position:absolute; transform-origin:0 0; pointer-events:none; display:none;
             transition:transform .15s ease-out; z-index:2; }
   #termbtn { position:absolute; top:10px; right:10px; z-index:3;
@@ -84,28 +79,18 @@
   #termbtn:hover { border-color:var(--accent); color:var(--accent); }
   #termbtn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
   #termbtn:disabled { display:none; }
-  /* 図だけの全画面：PCは body が height:100vh・overflow:hidden の縦積みなので、
-     上に積んだ行（header+lead+tbar＝約182px）がそのまま図の縮小になる。
-     隠せばその分そのまま図が大きくなる（図は縦フィットで縮尺が決まるため）。 */
+
   #fsbtn { position:absolute; top:10px; left:10px; z-index:3;
            border:1px solid var(--line); background:var(--bg); color:var(--ink);
            border-radius:20px; padding:6px 12px; font-size:12.5px; font-weight:700;
            cursor:pointer; box-shadow:0 1px 6px rgba(0,0,0,.15); }
   #fsbtn:hover { border-color:var(--accent); color:var(--accent); }
   body.fs > header, body.fs > .lead, body.fs > .tbar { display:none; }
-  /* 注記帯（#tnote/#lnote/#dnote）は全画面では図の上に重ねる。縦の場所を取らせない＝図をさらに約49px大きく
-     できるが、⛔文面自体は隠さない（#lnote は「番号が無いのは手を抜いたから」という誤解を防ぐ断り＝実態は原典の側に端子名が無い）。
-     通常時は display:contents ＝ラッパーが無いのと同じ挙動なので、既存レイアウトは1pxも変わらない。 */
+
   #notes { display:contents; }
-  /* 図は縦フィットなので、横長の画面では main の中に左右の余白ができる（1440x900 で片側約300px）。
-     全画面のときは注記をその左余白へ寄せる＝縦を1pxも使わせずに図を大きくできる。
-     ⛔図の上に重ねない（頭＝前まわりの配線が隠れる）。⛔系統リスト（main の外）にも重ねない
-     ＝position は fixed ではなく main 基準の absolute。⛔文面自体は隠さない
-     （#lnote は「番号が無いのは手を抜いたから」という誤解を防ぐ断り＝実態は原典の側に端子名が無い）。
-     余白が足りない縦長の画面では contents のまま＝これまでどおり図の上に行として並べる。 */
+
   @media (min-aspect-ratio: 3/2) and (min-width: 721px) {
-    /* 左端から nav(210px)+10px。幅は「図の左端まで」で頭打ちにする＝図の左端は
-       210 + (100vw - 210 - 0.707*図の高さ)/2 ≒ 50vw + 105 - 35.4vh（図は縦フィット・原図比 1684:2382）。 */
+
     body.fs #notes { display:block; position:fixed; left:220px; top:52px; z-index:4;
                      width:min(300px, calc(50vw - 35.4vh - 125px));
                      max-height:calc(100vh - 72px); overflow:auto;
@@ -126,8 +111,7 @@
   .lead .lang a { color:var(--accent); text-decoration:none; font-weight:600; }
   .lead .lang a:hover { text-decoration:underline; }
   .lead .lang i { font-style:normal; color:var(--sub); margin:0 5px; }
-  /* 型式（F／L／R）の切替バー。冒頭に置き、スクロールでは固定しない
-     （「見たい系統」バーだけを sticky に残したいため） */
+
   .tbar { flex:none; display:flex; align-items:center; gap:10px; padding:7px 12px;
           background:var(--panel); border-bottom:1px solid var(--line); }
   .tbar-label { font-size:12px; font-weight:700; color:var(--sub); white-space:nowrap; }
@@ -137,7 +121,7 @@
           cursor:pointer; white-space:nowrap; }
   .tbtn:hover { border-color:var(--accent); color:var(--accent); }
   .tbtn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
-  /* D型選択時だけ出す断り書き（表頭の一部＝スマホではリード文と同じくスクロールで隠れる） */
+
   .dnote { display:none; flex:none; padding:6px 12px; font-size:11.5px; line-height:1.5;
            color:var(--sub); background:var(--panel); border-bottom:1px solid var(--line); }
   .mbar { display:none; }
@@ -151,7 +135,7 @@
     header .cur { display:none; }
     header .brand { font-size:13px; }
     .ctl { display:none; }
-    /* スマホは body が overflow-y:auto ＝上の行はスクロールで逃がせるので全画面は不要 */
+
     #fsbtn { display:none; }
     .lead { font-size:13px; padding:9px 12px; }
     .hint-desktop { display:none; }
@@ -165,7 +149,7 @@
     .mbar-select { width:100%; min-height:44px; font-size:16px; font-weight:700; padding:6px 6px;
                    border-radius:8px; border:1px solid var(--line); background:var(--panel);
                    color:var(--accent); text-align:center; }
-    /* スマホ：表頭（タイトル・リード文）はスクロールで上に隠す。メニュー（見たい系統バー）は上に残す */
+
     body { height:auto; min-height:100dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; }
     .mbar { position:sticky; top:0; z-index:20; box-shadow:0 2px 6px rgba(0,0,0,.06); }
     .wrap { display:block; flex:none; }
@@ -187,7 +171,7 @@
   #ldiff-panel .note, #tinfo-panel .note { color:var(--sub); font-size:12px; margin-top:16px; }
   #ldiff-close, #tinfo-close { position:sticky; top:0; float:right; border:none; background:var(--bg); color:var(--ink);
                  width:34px; height:34px; border-radius:17px; font-size:18px; line-height:1; cursor:pointer; }
-  /* 端子番号の用語表（パネル内） */
+
   #tinfo-panel dl { margin:6px 0 0; font-size:13px; line-height:1.6; }
   #tinfo-panel dt { font-weight:700; color:var(--accent); margin-top:9px; }
   #tinfo-panel dd { margin:1px 0 0 0; }
@@ -283,8 +267,6 @@
 </div>
 <div class="hint" id="hint">Pizzica per lo zoom / tocca per ingrandire e ridurre / trascina per spostare<span class="hint-desktop"> · rotella per lo zoom · ← → cambia circuito</span></div>
 <script>
-  // 126p FL。画像は前期と同じ座標系（1684x2382）・19系統で、頭文字は kp。it 版は /wiring-img/it/
-  // ⚠️/wiring-img/* は immutable（1年キャッシュ）なので、図を差し替えたら【ファイル名を変える】（IMGV に "kp04": "-v2" のように足す）
   const NPAGE = 19;
   const VER = "";
   const IMGV = {};
@@ -323,12 +305,12 @@
     if(top>m.bottom-EDGE_MARGIN) zstate.ty-=(top-(m.bottom-EDGE_MARGIN));
   }
   let pStart=null, dragging=false, moved=0;
-  const pointers=new Map(); let pinch=null; const MAX_SCALE=6;   // 2本指ピンチ用
+  const pointers=new Map(); let pinch=null; const MAX_SCALE=6;
   img.addEventListener('pointerdown',e=>{
     try{ img.setPointerCapture(e.pointerId); }catch(_){}
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     img.style.transition='none'; tlayer.style.transition='none';
-    if(pointers.size===2){            // 2本指→ピンチ開始
+    if(pointers.size===2){
       measureBase();
       const p=[...pointers.values()];
       const mx=(p[0].x+p[1].x)/2, my=(p[0].y+p[1].y)/2;
@@ -342,7 +324,7 @@
   });
   img.addEventListener('pointermove',e=>{
     if(pointers.has(e.pointerId)) pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-    if(pinch && pointers.size>=2){    // ピンチ：焦点を保ったまま倍率と位置を更新
+    if(pinch && pointers.size>=2){
       const p=[...pointers.values()];
       const d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
       const mx=(p[0].x+p[1].x)/2, my=(p[0].y+p[1].y)/2;
@@ -359,7 +341,7 @@
   });
   function endPointer(e){
     pointers.delete(e.pointerId);
-    if(pinch){                        // ピンチ終了処理
+    if(pinch){
       if(pointers.size>=2) return;
       pinch=null; img.style.transition=''; tlayer.style.transition='';
       if(pointers.size===1){ const q=[...pointers.values()][0];
@@ -385,7 +367,7 @@
   }
   img.addEventListener('pointerup',endPointer);
   img.addEventListener('pointercancel',endPointer);
-  img.addEventListener('wheel',e=>{   // PC：カーソル中心にホイールズーム
+  img.addEventListener('wheel',e=>{
     e.preventDefault(); measureBase();
     const lx=(e.clientX-base.left-zstate.tx)/zstate.scale;
     const ly=(e.clientY-base.top-zstate.ty)/zstate.scale;
@@ -424,7 +406,6 @@
   mprev.addEventListener('click',()=>show(idx-1));
   mnext.addEventListener('click',()=>show(idx+1));
   document.addEventListener('keydown',e=>{ if(e.key==='ArrowRight')show(idx+1); if(e.key==='ArrowLeft')show(idx-1); });
-  // 型式バー：別ページへ移るが、見ていた系統は #c=N で引き継ぐ（0〜15 は3型式で同じ並び・無い番号は全表示）
   document.querySelectorAll('.tbtn[data-href]').forEach(b=>b.addEventListener('click',()=>{
     if (b.classList.contains('active')) return;
     if (window.gtag) gtag('event','wiring_type',{ wiring_type: '126:'+b.textContent });
