@@ -32,20 +32,15 @@ import sys
 import time
 
 import google.generativeai as genai
-from dotenv import load_dotenv
-from supabase import create_client
+from common import cfg, require, get_supabase, utf8_stdout
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+utf8_stdout()
 
 PY_DIR = os.path.dirname(os.path.abspath(__file__))
-load_dotenv(os.path.join(PY_DIR, ".env"))
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-SUPABASE_WRITE_KEY = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ["SUPABASE_KEY"]
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+# py/.env（無ければ環境変数）を common.cfg で読む。書込キーは get_supabase() の既定（service_role 優先）。
+require("SUPABASE_URL", "GEMINI_API_KEY")
+GEMINI_API_KEY = cfg("GEMINI_API_KEY")
 
 genai.configure(api_key=GEMINI_API_KEY)
 MODEL_NAME = "models/gemini-flash-latest"  # 詳細度優先で flash（lite から昇格）。無料枠は lite より渋く、超過は QUOTA で自動停止＝課金は発生しない
@@ -150,7 +145,7 @@ def main():
                     help=f"全動画を作り直す（steps_ja が無い or v<{STEPS_VERSION} を対象。既に v{STEPS_VERSION} 済みは飛ばす＝再開可）")
     args = ap.parse_args()
 
-    supabase = create_client(SUPABASE_URL, SUPABASE_WRITE_KEY)
+    supabase = get_supabase()
 
     sel = "id, youtube_id, title_original, title_ja, channel_name, is_howto"
     if args.id:
