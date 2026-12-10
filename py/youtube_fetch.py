@@ -21,31 +21,25 @@ import argparse
 import json
 import os
 import re
-import sys
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-from dotenv import load_dotenv
-from supabase import create_client
+from common import cfg, require, get_supabase, utf8_stdout
 
 # Windowsコンソール(cp932)でも記号・日本語を出力できるようUTF-8化
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+utf8_stdout()
 
 # --- パス・設定読み込み ---
 PY_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_DIR = os.path.dirname(PY_DIR)
 CONFIG_PATH = os.path.join(REPO_DIR, "youtube-portal", "fetch_config.json")
 
-load_dotenv(os.path.join(PY_DIR, ".env"))
-YOUTUBE_API_KEY = os.environ["YOUTUBE_API_KEY"]
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-# 書込は service_role（RLSバイパス）。無ければ anon にフォールバック（gen_report.py と同パターン）
-SUPABASE_WRITE_KEY = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ["SUPABASE_KEY"]
+# py/.env（無ければ環境変数）を common.cfg で読む。
+# 書込は service_role（RLSバイパス）。無ければ anon にフォールバック＝get_supabase() の既定。
+require("YOUTUBE_API_KEY", "SUPABASE_URL")
+YOUTUBE_API_KEY = cfg("YOUTUBE_API_KEY")
 
 API_BASE = "https://www.googleapis.com/youtube/v3"
 
@@ -267,7 +261,7 @@ def main():
 
     # 除外ID台帳ロード（主防御）。dry-runでも読み取りだけは行い間引き効果を確認する。
     # 読み取りは service_role/anon どちらでも可（RLSで公開読取）。
-    supabase = create_client(SUPABASE_URL, SUPABASE_WRITE_KEY)
+    supabase = get_supabase()
     try:
         excluded_ids = load_excluded_ids(supabase)
     except Exception as e:
