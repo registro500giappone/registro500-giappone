@@ -1,8 +1,10 @@
 """
 クローラー共通モジュール
 
-全クローラーに重複していたボイラープレート（env読込・Supabaseクライアント生成・
-batch_upsert・detect_target_cars・BOT_USER_AGENT）の共通置き場。
+全クローラーに重複していたボイラープレート（batch_upsert・detect_target_cars・
+BOT_USER_AGENT）の共通置き場。env読込と Supabase クライアント生成は common.get_supabase
+（書込用キー＝SUPABASE_SERVICE_KEY 優先・無ければ SUPABASE_KEY。ローカルの py/.env の
+SUPABASE_KEY は公開キーで書き込めず、Actions の secrets.SUPABASE_KEY は書込権限があるため）。
 ショップ固有ロジック（取得方法・パース・リトライ戦略）は各クローラーに残す。
 
 【重要・移行時の注意】
@@ -17,29 +19,15 @@ batch_upsert・detect_target_cars・BOT_USER_AGENT）の共通置き場。
 - partsテーブルへのupsertは on_conflict="product_no"（変更禁止・docs/refactor-baseline.md参照）。
 """
 
-import os
 import re
 import sys
 
-from dotenv import load_dotenv
-from supabase import create_client
+# 設定の読み方とクライアントの作り方は common.get_supabase に一本化（2026-12 S3-4）。
+# 各クローラーは従来どおり `from crawler_common import get_supabase` で使える。
+from common import get_supabase  # noqa: F401
 
 BOT_USER_AGENT = "Registro500Bot/1.0 (+https://www.registro500.com; parts price comparison)"
 BOT_USER_AGENT_SHORT = "Registro500Bot/1.0 (+https://www.registro500.com)"
-
-
-def get_supabase():
-    """py/.env を読み込み、Supabaseクライアントを生成して返す
-
-    書込用キーは SUPABASE_SERVICE_KEY を優先し、無ければ SUPABASE_KEY を使う。
-    GitHub Actions の secrets.SUPABASE_KEY は書込権限のあるキーだが、
-    ローカルの py/.env では SUPABASE_KEY が公開キー（sb_publishable_）で
-    書き込めないため、両方の環境で動くようフォールバックにしている。
-    """
-    load_dotenv(os.path.join(os.path.dirname(__file__), '.env'))
-    url = os.environ["SUPABASE_URL"]
-    key = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ["SUPABASE_KEY"]
-    return create_client(url, key)
 
 
 def detect_target_cars(name, url):

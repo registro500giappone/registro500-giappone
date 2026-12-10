@@ -4,7 +4,8 @@ py/ の運用スクリプト共通部品（標準ライブラリだけ・pip 不
 
 2026-09-30 の棚卸しで、`.env` の手書きパーサが6本・Supabase REST のヘルパが
 ファイルごとに別名（sb / sb_get / sb_select …）・Brevo の送信が3か所に手書き
-されていたのを1つに寄せた。クローラー側の supabase-py 版は crawler_common.py（別物）。
+されていたのを1つに寄せた。supabase-py のクライアントも get_supabase() でここから作る
+（2026-12 S3-4）。クローラー固有の部品（UA・車種判定・parts への upsert）は crawler_common.py。
 
 使い方:
     from common import cfg, sb_select, sb_rpc, sb_upsert, sb_patch, brevo_send
@@ -99,6 +100,37 @@ def supa_key(service=True):
     if service:
         return cfg("SUPABASE_SERVICE_KEY") or cfg("SUPABASE_KEY")
     return cfg("SUPABASE_KEY")
+
+
+def get_supabase(public_first=False):
+    """supabase-py のクライアント（クローラー・youtube_*・ページ生成器が使う）。
+    2026-12 の S3-4 で、各スクリプトに手書きされていた load_dotenv＋os.environ＋create_client を
+    ここへ寄せた。クエリの書き方（.table().select()…）は各スクリプトのまま。
+
+    public_first=False: service_role 優先・無ければ公開キー（書き込む側）。
+    public_first=True : 公開キー優先・無ければ service_role（gen_event_pages・gen_video_sitemap＝
+                        公開ページを作るので、匿名に見える範囲だけを読む）。
+    URL は .env の値をそのまま渡す（末尾の / を削らない＝従来どおり）。
+    supabase は pip が要るので、使うときだけ読み込む（common を標準ライブラリだけで使う側を巻き込まない）。"""
+    from supabase import create_client
+    url = cfg("SUPABASE_URL")
+    if public_first:
+        key = cfg("SUPABASE_KEY") or cfg("SUPABASE_SERVICE_KEY")
+    else:
+        key = supa_key()
+    if not url or not key:
+        raise SystemExit("必須の設定がありません: SUPABASE_URL と SUPABASE_KEY（または SUPABASE_SERVICE_KEY）")
+    return create_client(url, key)
+
+
+def utf8_stdout():
+    """Windows のコンソール（cp932）でも記号・日本語を出せるようにする。"""
+    import sys
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
 
 
 # ───────────────────────── Supabase REST (PostgREST) ─────────────────────────
