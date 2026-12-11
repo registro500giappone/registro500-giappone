@@ -1081,8 +1081,9 @@
 
     addGroup(future);
 
-    // 終了した催しはオーナー投稿だけ
-    const past = filtered.filter(ev => !isFuture(ev) && !ev._feed);
+    // 終了した催しはオーナー投稿だけ。新しく終わった順（312・Scorpione と同じ）
+    const past = filtered.filter(ev => !isFuture(ev) && !ev._feed)
+      .sort((a, b) => String(b.EventDate || '').localeCompare(String(a.EventDate || '')));
     past.forEach(ev => pastEl.appendChild(createEventCard(ev, true, new Date(ev.EventDate))));
     document.getElementById('pastSummary').textContent = `🗄️ 終了したイベント（${past.length}件）`;
     document.getElementById('futureSection').style.display = (futureEl.children.length > 0) ? 'block' : 'none';
