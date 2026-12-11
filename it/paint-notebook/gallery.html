@@ -66,8 +66,8 @@ button[aria-pressed="true"]{background:var(--deep);color:var(--paper);border-col
   <h1>Galleria FIAT 500/126</h1>
   <p class="lead">500 e 126 dipinte nel Quaderno da colorare. Aprine una che ti piace per farla girare, oppure parti dai suoi colori per creare la tua.</p>
   <p class="rule">I contenuti pubblicati sono visibili a tutti. Quelli inappropriati vengono rimossi dall'amministratore.</p>
-  <div class="start">Colora la tua<a href="/it/paint-notebook/">Colora una 500</a><a href="/it/paint-notebook/126">Colora una 126</a></div>
-    <div class="start" id="paradeEntry" hidden="">好きな絵を何台か選んで<a href="/it/paint-notebook/parade">🚗 選んでパレード</a></div>
+  <div class="start">Colora la tua <a href="/it/paint-notebook/">Colora una 500</a><a href="/it/paint-notebook/126">Colora una 126</a></div>
+    <div class="start" id="paradeEntry" hidden="">Scegli qualche auto che ti piace<a href="/it/paint-notebook/parade">🚗 Scegli le auto per la parata</a></div>
   <div class="tabs" role="group" aria-label="Filtra per modello">
     <button data-t="" aria-pressed="true">Tutte</button>
     <button data-t="500" aria-pressed="false">500</button>
@@ -77,9 +77,10 @@ button[aria-pressed="true"]{background:var(--deep);color:var(--paper);border-col
   <p class="status" id="status" role="status">Caricamento...</p>
   <button id="more" hidden="">Mostra altre</button>
 
-  <p class="credit">Modello 3D: <a href="https://sketchfab.com/3d-models/fiat-500-1970-model-213cd126fcd744809fb7996eb88366f5" rel="noopener" target="_blank">"Fiat 500 - 1970 Model"</a> by <a href="https://sketchfab.com/parsafarvadian" rel="noopener" target="_blank">Parsa Farvadian</a>/<a href="https://sketchfab.com/3d-models/polski-fiat-fiat-126p-edc1b9d866484e048b4c54d917cca900" rel="noopener" target="_blank">"Polski Fiat (Fiat 126p)"</a> by <a href="https://sketchfab.com/Bexxie" rel="noopener" target="_blank">Martin Trafas</a>, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a> (entrambi alleggeriti, con vernice e motivi aggiunti)</p>
+  <p class="credit">Modello 3D: <a href="https://sketchfab.com/3d-models/fiat-500-1970-model-213cd126fcd744809fb7996eb88366f5" rel="noopener" target="_blank">"Fiat 500 - 1970 Model"</a> by <a href="https://sketchfab.com/parsafarvadian" rel="noopener" target="_blank">Parsa Farvadian</a> / <a href="https://sketchfab.com/3d-models/polski-fiat-fiat-126p-edc1b9d866484e048b4c54d917cca900" rel="noopener" target="_blank">"Polski Fiat (Fiat 126p)"</a> by <a href="https://sketchfab.com/Bexxie" rel="noopener" target="_blank">Martin Trafas</a>, <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener" target="_blank">CC BY 4.0</a> (entrambi alleggeriti e dotati della visualizzazione di vernice e fantasie)</p>
 </div>
 
+<script src="/rg-util.js"></script>
 <script type="module">
 import {sb, thumbUrl, myKeys, deletePost} from '/paint-notebook/post.js?v=9';
 const $ = id => document.getElementById(id);
@@ -90,7 +91,7 @@ let type = '', last = null, me = null, myCars = new Set(), admin = false;
 
 const noteUrl = p => (p.car_type === '126' ? '/it/paint-notebook/126' : '/it/paint-notebook/') + '?from=gallery#' + p.design;
 const driveUrl = p => '/it/paint-notebook/drive' + (p.car_type === '126' ? '?car=126&from=gallery' : '?from=gallery') + '#' + p.design;
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = RG.esc;
 const ymd = t => { const d = new Date(t); return d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate(); };
 
 function showEmpty(){ $('status').hidden = false; $('status').innerHTML = 'まだ投稿がありません。最初の1台を描いてみませんか？<span class="start"><a href="/it/paint-notebook/">500を描く</a><a href="/it/paint-notebook/126">126を描く</a></span>'; }

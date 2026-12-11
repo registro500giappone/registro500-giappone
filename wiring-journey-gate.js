@@ -12,8 +12,7 @@
   var SUPA_SRI = 'sha384-NFPmVbJvc91cC9zbheWJA+qZKj0Kod2IEMvGnxVKB5A7wLgRNA6Aobu8neZmQ19J';
 
   var PREVIEW = /[?&]preview=1/.test(location.search);
-  /* 管理人はログインしただけで ?preview=1 と同じ扱い（公開前の回も読める）。2026-10-30 ユーザー指示。
-     門番は本文を画面上で伏せているだけ＝元から ?preview=1 で誰でも外せるので、ここでの判定に秘密性は無い（config.js の ADMIN_EMAIL と同じ値） */
+  /* 管理人はログインしただけで ?preview=1 と同じ扱い（公開前の回も読める）。2026-10-30 */
   var ADMIN_EMAIL = 'registro500giappone@gmail.com';
 
   var J = window.JOURNEY || {};
