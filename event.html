@@ -148,6 +148,8 @@
     .feed-tag.watch { background: #f3ece0; color: #7a6a4a; }
     .feed-src { color: var(--accent); text-decoration: underline; display: inline-block; padding: 12px 8px; margin: -12px -8px; }   /* 押せる範囲を広げる */
     .feed-cancel { color: #b3261e; font-weight: bold; margin-right: 6px; }
+    /* 登録から NEW_DAYS 日以内の催しに付ける印（オーナー投稿・全国の情報とも） */
+    .ev-new { display: inline-block; margin-right: 8px; padding: 1px 7px; border-radius: 4px; background: #c2410c; color: #fff; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; vertical-align: 0.18em; line-height: 1.5; }
     .feed-share { margin-left: auto; }
     .pending-box { margin: 30px 0 10px; background: var(--card-bg); border-radius: 12px; padding: 12px 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
     .pending-box summary { cursor: pointer; font-weight: bold; color: #444; }
@@ -362,6 +364,7 @@
       .btn-join.joined { background: #7fb894; color: #1a1714; }
       .participants-list, .part-names, .part-hint { color: #a89e8c; }
       .owner-badge { background: #403a30; color: #a89e8c; }
+      .ev-new { background: #ea7a45; color: #1a1714; }
       .modal-content { background: #2b2721; color: #ece6d9; }
       .form-input, .form-textarea, .form-select { background: #221f1a; color: #ece6d9; border-color: #403a30; }
       .confirm-view { background: #221f1a; }
@@ -843,7 +846,8 @@
           Description:description,
           OwnerID:owner_id,
           OwnerName:owner_name,
-          TargetCarType:target_car_type${extraEv},
+          TargetCarType:target_car_type,
+          CreatedAt:created_at${extraEv},
           Participants:event_participants(
             OwnerID:car_id,
             HandleName:handle_name,
@@ -885,7 +889,7 @@
     try {
       let q = supabaseClient
         .from('feed_events')
-        .select('id,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,candidate_text,status,dup_of,can_enter,can_watch');
+        .select('id,created_at,row_type,name,start_date,end_date,time_text,venue,prefecture,kind,site_levels,entry_deadline,fee,summary,source_url,official_url,usual_months,prev_date,prev_venue,candidate_text,status,dup_of,can_enter,can_watch');
       if (!FEED_ONLY) q = q.neq('status', 'hidden');
       const { data, error } = await q;
       if (error) throw error;
@@ -968,7 +972,7 @@
     div.id = 'event-' + ev.EventID;
     div.innerHTML = `
       <div class="feed-date">${esc(dateHead)}${r.time_text ? `<span class="slim-time">${esc(r.time_text)}</span>` : ''}</div>
-      <h3 class="feed-title">${cancelled ? '<span class="feed-cancel">中止</span>' : ''}${esc(r.name)}</h3>
+      <h3 class="feed-title">${cancelled ? '<span class="feed-cancel">中止</span>' : newBadgeHtml(r.created_at, isPast)}${esc(r.name)}</h3>
       ${place ? `<div class="feed-meta">📍 ${esc(place)}</div>` : ''}
       ${r.summary ? `<div class="feed-sub">${esc(r.summary)}</div>` : ''}
       ${sub.length ? `<div class="feed-sub">${esc(sub.join(' ／ '))}</div>` : ''}
@@ -1106,6 +1110,16 @@
     return { dateHead, timeStr, dateDisplay: dateHead + timeStr };
   }
 
+  // 登録から NEW_DAYS 日以内なら「NEW」。終わった催しには付けない。
+  // 古いキャッシュ（CreatedAt なし）や日付が読めない行は付けない＝付け損ねても害がない側へ倒す。
+  const NEW_DAYS = 7;
+  function newBadgeHtml(createdAt, isPast) {
+    if (isPast || !createdAt) return '';
+    const t = Date.parse(createdAt);
+    if (isNaN(t) || Date.now() - t > NEW_DAYS * 86400000) return '';
+    return '<span class="ev-new">NEW</span>';
+  }
+
   function carTypeBadgeHtml(ev) {
     if (ev.TargetCarType === '500') return '<span style="display:inline-block; margin-left:8px; padding:2px 8px; background:#e7efe7; color:#1f5c3d; border-radius:4px; font-size:0.75rem; font-weight:600;">500</span>';
     if (ev.TargetCarType === '126') return '<span style="display:inline-block; margin-left:8px; padding:2px 8px; background:#ffedd5; color:#9a3412; border-radius:4px; font-size:0.75rem; font-weight:600;">126</span>';
@@ -1161,7 +1175,7 @@
       ${adminRowHtml(ev, true)}
       <a class="slim-link" href="/event/${slug}/">
         <div class="slim-date">${esc(dateHead)}${ev.FeedID ? (feedTimeText(ev) ? `<span class="slim-time">${esc(feedTimeText(ev))}</span>` : '') : (timeStr ? `<span class="slim-time">${esc(timeStr.trim())}</span>` : '')}</div>
-        <h3 class="slim-title">${esc(ev.EventName)}${carTypeBadgeHtml(ev)}</h3>
+        <h3 class="slim-title">${newBadgeHtml(ev.CreatedAt, isPast)}${esc(ev.EventName)}${carTypeBadgeHtml(ev)}</h3>
         <div class="slim-meta">
           <span class="slim-pref">📍 ${esc(prefectureOf(ev.Location))}</span>
           ${joinHtml}
@@ -1201,7 +1215,7 @@
     div.innerHTML = `
       ${adminHtml}
       <div class="ev-date">${esc(ev.FeedID ? dateHead : dateDisplay)}${ev.FeedID && feedTimeText(ev) ? `<span class="slim-time">${esc(feedTimeText(ev))}</span>` : ''}</div>
-      <h3 class="ev-title">${esc(ev.EventName)}${carTypeBadge}</h3>
+      <h3 class="ev-title">${newBadgeHtml(ev.CreatedAt, isPast)}${esc(ev.EventName)}${carTypeBadge}</h3>
       <div class="ev-info-row"><span class="ev-label">開催場所</span><div class="ev-info-val">${esc(ev.Location)}</div></div>
       ${ev.Fee ? `<div class="ev-info-row"><span class="ev-label">費用</span><div class="ev-info-val">${esc(ev.Fee)}</div></div>` : ''}
       <div class="ev-desc">${linkify(ev.Description)}</div>
