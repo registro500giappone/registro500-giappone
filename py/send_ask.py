@@ -25,7 +25,7 @@ from common import (require, supa_key, sb_select, sb_upsert, brevo_send, utf8_st
                     SENDER_NAME, REPLY_TO_EMAIL, SITE)
 from send_digest import text_to_html, unsub_footer, unsub_headers, owner_digest_tokens, log
 
-ASK_ON = False          # False の間は何も送らない（--dry-run・--preview は動く）
+ASK_ON = True           # False の間は何も送らない（--dry-run・--preview は動く）
 KIND = "photo"
 MIN_DAYS = 3            # 登録からこの日数たっていない車には送らない
 EXTRA_SLOTS = ("photo_front", "photo_side", "photo_rear", "photo_engine", "photo_interior", "photo_steering_cluster")
