@@ -1200,6 +1200,21 @@
       }
     }
 
+    // 持ち主にだけ：追加写真の枠に空きがあれば、ギャラリーの位置に「＋ 写真を足す」を出す（訪問者の DOM には足さない）
+    function mountPhotoPlus(car, carType) {
+      const PHOTO_COLS = ['photo_front', 'photo_side', 'photo_rear', 'photo_engine', 'photo_interior', 'photo_steering_cluster'];
+      const old = document.getElementById('ownerPhotoPlus'); if (old) old.remove();
+      if (!PHOTO_COLS.some(k => !car[k])) return;
+      const gal = document.getElementById('gallerySection'); if (!gal) return;
+      const href = `/edit?doc=${encodeURIComponent(car.document_id)}&type=${encodeURIComponent(carType)}&open=photos`;
+      const box = document.createElement('div');
+      box.id = 'ownerPhotoPlus';
+      box.style.cssText = 'text-align:center;margin:0.5rem 0 1rem;';
+      box.innerHTML = `<a href="${esc(href)}" style="display:inline-block;text-decoration:none;padding:0.55rem 1.1rem;border:1px dashed var(--rg-accent);border-radius:8px;color:var(--rg-accent);font-size:0.9rem;font-weight:600;">＋ 写真を足す</a>`;
+      box.querySelector('a').addEventListener('click', () => { if (typeof gtag === 'function') gtag('event', 'owner_plus_click', { what: 'photo' }); });
+      gal.insertAdjacentElement('afterend', box);
+    }
+
     function updateOwnerUI() {
       if(!currentCar) return;
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
@@ -1226,6 +1241,7 @@
         scheduleBlanks(currentCar);
         fillShare(currentCar, true);
         renderProfLink();
+        mountPhotoPlus(currentCar, carType);
       } else {
         fillShare(currentCar, false);
         document.getElementById('profLink').style.display = 'none';

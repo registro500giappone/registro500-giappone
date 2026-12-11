@@ -112,6 +112,28 @@
     
     .risk-note { background: #fff1f2; border: 1px solid #fecdd3; padding: 1rem; border-radius: 8px; font-size: 0.8rem; color: #9f1239; margin-top: 1rem; line-height: 1.5; text-align: left; }
 
+    /* 登録直後の画面（新規登録のときだけ・フォームの代わりに出す） */
+    #welcomePanel { display: none; }
+    .wl-head { text-align: center; }
+    .wl-head h2 { font-size: 1.25rem; margin: 0 0 0.3rem; }
+    .wl-head p { margin: 0.15rem 0; font-size: 0.88rem; color: var(--rg-muted); }
+    .wl-head a { font-weight: 600; font-size: 0.9rem; color: var(--rg-accent); }
+    #welcomePanel { scroll-margin-top: 90px; }
+    .wl-step { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--rg-border); }
+    .wl-step h3 { font-size: 1.05rem; margin: 0 0 0.3rem; }
+    .wl-step p { margin: 0.2rem 0 0.6rem; font-size: 0.88rem; color: var(--rg-muted); line-height: 1.6; }
+    .wl-slots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0.6rem 0; }
+    .wl-slot { padding: 0.7rem 0.2rem; border: 1px solid var(--rg-border); border-radius: 8px; background: var(--rg-surface); color: var(--rg-text); font-size: 0.88rem; font-weight: 600; cursor: pointer; }
+    .wl-slot:disabled { opacity: 0.5; cursor: default; }
+    .wl-slot.done::before { content: '✓ '; color: var(--rg-accent); }
+    .wl-actions { display: flex; gap: 10px; justify-content: center; margin-top: 0.8rem; flex-wrap: wrap; }
+    .wl-primary { padding: 0.75rem 1.6rem; border-radius: 999px; border: none; background: var(--rg-primary-red); color: #fff; font-weight: bold; font-size: 1rem; cursor: pointer; text-decoration: none; display: inline-block; }
+    .wl-primary:disabled { opacity: 0.6; cursor: default; }
+    .wl-skip { padding: 0.75rem 1.2rem; border-radius: 999px; border: 1.5px solid #ccc; background: var(--rg-surface); color: var(--rg-muted); font-weight: bold; font-size: 1rem; cursor: pointer; }
+    .wl-msg { text-align: center; font-size: 0.85rem; margin: 0.4rem 0 0; min-height: 1.2em; }
+    .wl-msg.err { color: #c62828; }
+    #welcomePanel textarea { min-height: 7em; }
+
     /* ダークモード */
     @media (prefers-color-scheme: dark) {
       input[type="text"], input[type="number"], textarea, select { background: #221f1a; color: #ece6d9; border-color: #403a30; }
@@ -575,6 +597,46 @@
         </div>
       </form>
     </section>
+
+    <!-- 登録直後の画面（新規登録のときだけ・2026-12-11）。フォームの代わりに同じページで出す -->
+    <section class="form-card" id="welcomePanel" aria-live="polite">
+      <div class="wl-head">
+        <h2>登録できました</h2>
+        <p>登録番号：<strong id="wlDocId"></strong></p>
+        <p><a id="wlCarLink" href="#">愛車のページを見る →</a></p>
+      </div>
+      <div class="wl-step" id="wlStepPhoto" hidden>
+        <h3>写真を、もう1枚</h3>
+        <div id="wlPhotoPick">
+          <p>正面・エンジン・内装など、撮ってあるものからどれか1枚。あとからいつでも足せます。</p>
+          <div class="wl-slots" id="wlSlots"></div>
+          <p style="font-size:0.78rem;">ナンバープレートは自動では隠れません。公開して問題のない写真をお選びください。</p>
+          <div class="wl-actions"><button type="button" class="wl-skip" id="wlPhotoSkip">あとで</button></div>
+        </div>
+        <div id="wlPhotoDone" hidden>
+          <p id="wlPhotoDoneText">載せました。</p>
+          <div class="wl-actions">
+            <button type="button" class="wl-skip" id="wlPhotoMore">もう1枚足す</button>
+            <button type="button" class="wl-primary" id="wlPhotoNext">次へ</button>
+          </div>
+        </div>
+        <p class="wl-msg" id="wlPhotoMsg" role="status"></p>
+      </div>
+      <div class="wl-step" id="wlStepHl" hidden>
+        <h3>この1台のことを、ひとこと</h3>
+        <p>出会ったきっかけ、気に入っているところ、手を入れたところ。ひとことで構いません。</p>
+        <textarea id="wlHighlights" placeholder="出会ったきっかけ、気に入っているところ、手を入れたところ。あなたの言葉でどうぞ。"></textarea>
+        <div class="wl-actions">
+          <button type="button" class="wl-skip" id="wlHlSkip">あとで</button>
+          <button type="button" class="wl-primary" id="wlHlSave">保存して次へ</button>
+        </div>
+        <p class="wl-msg" id="wlHlMsg" role="status"></p>
+      </div>
+      <div class="wl-step" id="wlStepEnd" hidden>
+        <p id="wlEndText" style="text-align:center;font-size:0.95rem;color:var(--rg-text);">あとから、愛車のページの「＋」やマイメニューの編集で書き足せます。</p>
+        <div class="wl-actions"><a class="wl-primary" id="wlEndLink" href="#">愛車のページを見る</a></div>
+      </div>
+    </section>
   </div>
 
   <!-- ナンバーマスキングモーダル（車外写真のみ表示） -->
@@ -738,6 +800,10 @@
             document.getElementById('submitBar').style.display = 'flex';
             submitBtn.disabled = false; submitBtn.textContent = "変更を保存する";
             fillForm(car);
+            if (new URLSearchParams(location.search).get('open') === 'photos') {
+              const ph = [...document.querySelectorAll('details.opt-section')].find(d => d.querySelector('.photo-grid'));
+              if (ph) { ph.open = true; setTimeout(() => ph.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
+            }
           }
         } catch (e) { alert("読込失敗"); }
       }
@@ -864,7 +930,9 @@
             await ref.put(blob);
             const url = await ref.getDownloadURL();
             setPhotoPreview(activeTarget, url);
+            const doneTarget = activeTarget;
             closeCropper();
+            if (welcome.pickMode) welcomeAfterUpload(doneTarget, url);
           } catch (err) { alert("アップロードに失敗しました。時間をおいて再度お試しください。"); } finally { document.getElementById('cropDoneBtn').innerText = "この範囲で確定"; document.getElementById('cropDoneBtn').disabled = false; }
         }, 'image/jpeg', 0.85);
       };
@@ -883,6 +951,85 @@
           raw.Year = raw.Year.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).trim();
         }
       }
+
+      // ───────── 登録直後の画面（新規登録のときだけ） ─────────
+      // 登録（insert・メール・sign_up）はもう済んでいる。ここから先は閉じても困らない「足してもらう」だけの流れ。
+      // ここでの追加は登録の続き＝「更新」の印（last_update_*）は付けない。
+      const WL_SLOTS = [
+        { target: 'PhotoFront', col: 'photo_front', slot: 'front', label: '正面' },
+        { target: 'PhotoSide', col: 'photo_side', slot: 'side', label: '側面' },
+        { target: 'PhotoRear', col: 'photo_rear', slot: 'rear', label: '背面' },
+        { target: 'PhotoEngine', col: 'photo_engine', slot: 'engine', label: 'エンジン' },
+        { target: 'PhotoSteeringCluster', col: 'photo_steering_cluster', slot: 'steering', label: 'ハンドル周り' },
+        { target: 'PhotoInterior', col: 'photo_interior', slot: 'interior', label: '内装' }
+      ];
+      const welcome = { docId: null, pickMode: false, added: {} };
+      const wlEl = id => document.getElementById(id);
+      const wlTrack = (name, params) => { if (typeof gtag === 'function') gtag('event', name, params); };
+      const wlShow = step => {
+        ['wlStepPhoto', 'wlStepHl', 'wlStepEnd'].forEach(id => { wlEl(id).hidden = (id !== step); });
+        wlEl('welcomePanel').scrollIntoView({ block: 'start' });
+      };
+      function renderWlSlots() {
+        const box = wlEl('wlSlots');
+        box.innerHTML = '';
+        WL_SLOTS.forEach(sl => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'wl-slot' + (welcome.added[sl.col] ? ' done' : ''); b.textContent = sl.label;
+          b.disabled = !!welcome.added[sl.col];
+          b.onclick = () => { wlEl('wlPhotoMsg').textContent = ''; wlEl('wlPhotoMsg').className = 'wl-msg'; welcome.pickMode = true; activeTarget = sl.target; fileInput.click(); };
+          box.appendChild(b);
+        });
+      }
+      function showWelcome(docId) {
+        welcome.docId = docId; welcome.added = {};
+        formContent.style.display = 'none';
+        document.getElementById('submitBar').style.display = 'none';
+        wlEl('wlDocId').textContent = docId;
+        const url = `/detail?doc=${encodeURIComponent(docId)}`;
+        wlEl('wlCarLink').href = url; wlEl('wlEndLink').href = url;
+        wlEl('welcomePanel').style.display = 'block';
+        wlEl('wlPhotoPick').hidden = false; wlEl('wlPhotoDone').hidden = true;
+        renderWlSlots();
+        wlShow('wlStepPhoto');
+      }
+      async function welcomeAfterUpload(target, url) {
+        const sl = WL_SLOTS.find(x => x.target === target); if (!sl) return;
+        const msg = wlEl('wlPhotoMsg');
+        msg.className = 'wl-msg'; msg.textContent = '保存しています…';
+        const now = new Date().toISOString();
+        const { error } = await supabaseClient.from('cars')
+          .update({ [sl.col]: url, updated_at: now })
+          .eq('document_id', welcome.docId);
+        if (error) { msg.className = 'wl-msg err'; msg.textContent = '保存できませんでした。時間をおいて、もう一度選んでください。'; return; }
+        welcome.added[sl.col] = url;
+        msg.textContent = '';
+        wlTrack('photo_add', { slot: sl.slot, where: 'welcome' });
+        wlEl('wlPhotoPick').hidden = true; wlEl('wlPhotoDone').hidden = false;
+        wlEl('wlPhotoDoneText').textContent = `${sl.label}の写真を載せました。`;
+        wlEl('wlPhotoMore').hidden = WL_SLOTS.every(x => welcome.added[x.col]);
+        renderWlSlots();
+      }
+      wlEl('wlPhotoMore').onclick = () => { wlEl('wlPhotoDone').hidden = true; wlEl('wlPhotoPick').hidden = false; };
+      wlEl('wlPhotoSkip').onclick = () => { wlTrack('welcome_step', { step: 'photo', action: 'skip' }); welcome.pickMode = false; wlShow('wlStepHl'); };
+      wlEl('wlPhotoNext').onclick = () => { wlTrack('welcome_step', { step: 'photo', action: 'save' }); welcome.pickMode = false; wlShow('wlStepHl'); };
+      wlEl('wlHlSkip').onclick = () => { wlTrack('welcome_step', { step: 'highlights', action: 'skip' }); wlEl('wlEndText').textContent = 'あとから、愛車のページの「＋」やマイメニューの編集で書き足せます。'; wlShow('wlStepEnd'); };
+      wlEl('wlHlSave').onclick = async () => {
+        const text = wlEl('wlHighlights').value.trim();
+        if (!text) { wlEl('wlHlSkip').click(); return; }   // 空のまま押したら何も書かずに先へ
+        const btn = wlEl('wlHlSave'), msg = wlEl('wlHlMsg');
+        btn.disabled = true; msg.className = 'wl-msg'; msg.textContent = '保存しています…';
+        const now = new Date().toISOString();
+        const { error } = await supabaseClient.from('cars')
+          .update({ highlights: text, updated_at: now })
+          .eq('document_id', welcome.docId);
+        btn.disabled = false;
+        if (error) { msg.className = 'wl-msg err'; msg.textContent = '保存できませんでした。時間をおいて、もう一度押してください。'; return; }
+        msg.textContent = '';
+        wlTrack('welcome_step', { step: 'highlights', action: 'save' });
+        wlEl('wlEndText').textContent = 'ありがとうございます。あとからも、愛車のページの「＋」やマイメニューの編集で書き足せます。';
+        wlShow('wlStepEnd');
+      };
 
       submitBtn.onclick = async () => {
         const fd = new FormData(carForm); const raw = {}; fd.forEach((v, k) => raw[k] = v);
@@ -983,6 +1130,13 @@
             }).catch(err => console.error('サンクスメール送信に失敗:', err));
             // GA4: 新規登録完了（獲得ファネルのゴール）。GA4管理画面で「キーイベント」に指定する
             if (typeof gtag === 'function') gtag('event', 'sign_up', { method: 'web_form', car_type: dbData.car_type });
+          }
+          if (isNew) { showWelcome(finalDocId); return; }
+          if (typeof gtag === 'function') {
+            gtag('event', 'car_edit_save');
+            // 追加写真の枠が空→入った（または差し替わった）ぶんだけ photo_add
+            [['photo_front','front'],['photo_side','side'],['photo_rear','rear'],['photo_engine','engine'],['photo_steering_cluster','steering'],['photo_interior','interior']]
+              .forEach(([col, slot]) => { if (updatedFields.includes(col) && dbData[col]) gtag('event', 'photo_add', { slot, where: 'edit' }); });
           }
           alert("保存しました！"); window.location.href = `/detail?doc=${finalDocId}`;
         } catch (e) { alert("保存エラー: " + e.message); submitBtn.disabled = false; }
