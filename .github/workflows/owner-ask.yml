@@ -1,0 +1,50 @@
+name: 写真のお願いメール（手動）
+
+# 写真が1枚だけの車の持ち主へ、一度きりのお願いを送る（py/send_ask.py）。
+# スイッチ ASK_ON が False の間は、動かしても何も送らない。
+# 定時（毎日 14:20 JST）にするのは、手動の試し送りが済んでスイッチを入れてから＝下の schedule のコメントを外す。
+on:
+  # schedule:
+  #   - cron: '20 5 * * *'   # 05:20 UTC = 14:20 JST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '試運転（対象の登録番号と通数だけ出し、送らない）'
+        type: boolean
+        default: true
+      limit:
+        description: '1回に送る台数の上限'
+        default: '20'
+      only:
+        description: '試し送り用：この車だけ（例 DOC_1,DOC_2）'
+        default: ''
+
+concurrency:
+  group: owner-ask
+  cancel-in-progress: false
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 写真のお願い
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          DRY: ${{ inputs.dry_run || 'false' }}
+          LIMIT: ${{ inputs.limit || '20' }}
+          ONLY: ${{ inputs.only || '' }}
+        run: |
+          args="--limit $LIMIT"
+          if [ "$DRY" = "true" ]; then args="$args --dry-run"; fi
+          if [ -n "$ONLY" ]; then args="$args --only $ONLY"; fi
+          python py/send_ask.py $args
