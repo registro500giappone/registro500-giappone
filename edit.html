@@ -130,6 +130,9 @@
     .wl-primary { padding: 0.75rem 1.6rem; border-radius: 999px; border: none; background: var(--rg-primary-red); color: #fff; font-weight: bold; font-size: 1rem; cursor: pointer; text-decoration: none; display: inline-block; }
     .wl-primary:disabled { opacity: 0.6; cursor: default; }
     .wl-skip { padding: 0.75rem 1.2rem; border-radius: 999px; border: 1.5px solid #ccc; background: var(--rg-surface); color: var(--rg-muted); font-weight: bold; font-size: 1rem; cursor: pointer; }
+    .photo-instant-note { font-size: 0.8rem; color: var(--rg-muted); margin: 0.4rem 0 0.6rem; line-height: 1.6; }
+    .inst-msg { display: block; font-size: 0.75rem; color: #2e7d32; text-align: center; margin-top: 4px; min-height: 1em; }
+    .inst-msg.err { color: #c62828; }
     .wl-msg { text-align: center; font-size: 0.85rem; margin: 0.4rem 0 0; min-height: 1.2em; }
     .wl-msg.err { color: #c62828; }
     #welcomePanel textarea { min-height: 7em; }
@@ -526,6 +529,7 @@
 
         <details class="opt-section" data-opt>
         <summary class="opt-summary">📷 他の写真を追加（正面・側面・内装など・任意）</summary>
+        <p class="photo-instant-note" id="photoInstantNote" hidden>写真は、選んで範囲を決めるとその場で載ります。</p>
         <div class="photo-grid">
           <div class="photo-upload-box js-photo-upload" data-target="PhotoFront">
             <span class="photo-label">正面</span>
@@ -800,6 +804,11 @@
             document.getElementById('submitBar').style.display = 'flex';
             submitBtn.disabled = false; submitBtn.textContent = "変更を保存する";
             fillForm(car);
+            document.getElementById('photoInstantNote').hidden = false;
+            if (!['photo_front','photo_side','photo_rear','photo_engine','photo_steering_cluster','photo_interior'].some(c => car[c])) {
+              const ph0 = [...document.querySelectorAll('details.opt-section')].find(d => d.querySelector('.photo-grid'));
+              if (ph0) ph0.open = true;
+            }
             if (new URLSearchParams(location.search).get('open') === 'photos') {
               const ph = [...document.querySelectorAll('details.opt-section')].find(d => d.querySelector('.photo-grid'));
               if (ph) { ph.open = true; setTimeout(() => ph.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
@@ -933,9 +942,38 @@
             const doneTarget = activeTarget;
             closeCropper();
             if (welcome.pickMode) welcomeAfterUpload(doneTarget, url);
+            else editInstantSave(doneTarget, url);
           } catch (err) { alert("アップロードに失敗しました。時間をおいて再度お試しください。"); } finally { document.getElementById('cropDoneBtn').innerText = "この範囲で確定"; document.getElementById('cropDoneBtn').disabled = false; }
         }, 'image/jpeg', 0.85);
       };
+
+      // 登録済みの車を編集中に追加の6枠へ写真を入れたら、その列だけをすぐ保存する（押し忘れで消えないように）。
+      // メイン写真・新規登録のフォームは対象外（下の「変更を保存する」で保存）。
+      async function editInstantSave(target, url) {
+        const sl = WL_SLOTS.find(x => x.target === target);
+        const docId = document.getElementById('DocumentID').value;
+        if (!sl || !docId || !originalData) return;
+        const box = document.querySelector(`[data-target="${target}"]`);
+        let msg = box.querySelector('.inst-msg');
+        if (!msg) { msg = document.createElement('span'); msg.className = 'inst-msg'; msg.setAttribute('role', 'status'); box.appendChild(msg); }
+        clearTimeout(msg._t);
+        msg.className = 'inst-msg'; msg.textContent = '保存しています…';
+        const now = new Date().toISOString();
+        try {
+          const { error } = await supabaseClient.from('cars')
+            .update({ [sl.col]: url, last_update_fields: sl.col, last_update_date: now, updated_at: now })
+            .eq('document_id', docId);
+          if (error) throw error;
+        } catch (err) {
+          msg.className = 'inst-msg err'; msg.textContent = '保存できませんでした。下の「変更を保存する」を押してください。';
+          return;
+        }
+        // 読み込み時の値も更新＝あとの「変更を保存する」で差分に出ない（photo_add の二重計上も防ぐ）
+        originalData[sl.col] = url;
+        msg.textContent = '載せました';
+        if (typeof gtag === 'function') gtag('event', 'photo_add', { slot: sl.slot, where: 'edit' });
+        msg._t = setTimeout(() => { msg.textContent = ''; }, 4000);
+      }
 
       // 入力のゆれを保存前にそろえる。
       // ・「その他」以外を選び直したのに残った自由入力欄は捨てる（表示に使われないまま残り続けるため）
