@@ -30,8 +30,8 @@ const SITE_URL = "https://www.registro500.com";
 const C = { bg: "#f5f0e6", card: "#fffefb", border: "#d6c9b0", text: "#2e2a24", sub: "#7a705f", accent: "#1f5c3d" };
 const FONT = "-apple-system,BlinkMacSystemFont,Hiragino Sans,Hiragino Kaku Gothic ProN,Meiryo,sans-serif";
 const LOGOS: [string, string][] = [
-  [`${SITE_URL}/mail/logo500-mail-v2.png`, "Registro500 Giappone"],
-  [`${SITE_URL}/mail/logo126-mail-v2.png`, "Registro126 Giappone"],
+  [`${SITE_URL}/mail/logo500-mail-v3.png`, "Registro500 Giappone"],
+  [`${SITE_URL}/mail/logo126-mail-v3.png`, "Registro126 Giappone"],
 ];
 const LOGO_ROW =
   `<tr><td align="center" style="padding:4px 4px 16px;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>` +
