@@ -163,8 +163,7 @@ function updateJoinButton(rows){
     wbtn.style.display = 'block';
     return;
   }
-  // event_participants は car_id だけで人を見分けており、車両未登録だと
-  // 全員が同じ値に集約されて互いの参加表明を消せてしまう。ここでは登録を促す。
+  // 参加表明は車ごとに記録するため、車両が未登録なら登録を促す。
   if (!myCarId) {
     btn.style.display = 'none';
     wbtn.style.display = 'none';
