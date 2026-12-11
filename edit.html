@@ -954,6 +954,7 @@
 
       // ───────── 登録直後の画面（新規登録のときだけ） ─────────
       // 登録（insert・メール・sign_up）はもう済んでいる。ここから先は閉じても困らない「足してもらう」だけの流れ。
+      // ここでの追加は登録の続き＝「更新」の印（last_update_*）は付けない。
       const WL_SLOTS = [
         { target: 'PhotoFront', col: 'photo_front', slot: 'front', label: '正面' },
         { target: 'PhotoSide', col: 'photo_side', slot: 'side', label: '側面' },
@@ -964,7 +965,7 @@
       ];
       const welcome = { docId: null, pickMode: false, added: {} };
       const wlEl = id => document.getElementById(id);
-      const wlTrack = (name, params) => { if (typeof gtag === 'function') gtag(name, params); };
+      const wlTrack = (name, params) => { if (typeof gtag === 'function') gtag('event', name, params); };
       const wlShow = step => {
         ['wlStepPhoto', 'wlStepHl', 'wlStepEnd'].forEach(id => { wlEl(id).hidden = (id !== step); });
         wlEl('welcomePanel').scrollIntoView({ block: 'start' });
@@ -998,7 +999,7 @@
         msg.className = 'wl-msg'; msg.textContent = '保存しています…';
         const now = new Date().toISOString();
         const { error } = await supabaseClient.from('cars')
-          .update({ [sl.col]: url, last_update_fields: sl.col, last_update_date: now, updated_at: now })
+          .update({ [sl.col]: url, updated_at: now })
           .eq('document_id', welcome.docId);
         if (error) { msg.className = 'wl-msg err'; msg.textContent = '保存できませんでした。時間をおいて、もう一度選んでください。'; return; }
         welcome.added[sl.col] = url;
@@ -1020,7 +1021,7 @@
         btn.disabled = true; msg.className = 'wl-msg'; msg.textContent = '保存しています…';
         const now = new Date().toISOString();
         const { error } = await supabaseClient.from('cars')
-          .update({ highlights: text, last_update_fields: 'highlights', last_update_date: now, updated_at: now })
+          .update({ highlights: text, updated_at: now })
           .eq('document_id', welcome.docId);
         btn.disabled = false;
         if (error) { msg.className = 'wl-msg err'; msg.textContent = '保存できませんでした。時間をおいて、もう一度押してください。'; return; }
