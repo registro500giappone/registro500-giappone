@@ -13,7 +13,8 @@
   【題名】                      → 太字の小見出し（お知らせ）
   -----（区切り線）以降          → フッター（小さく灰色）
 写真は載せない（2026-11-07 ユーザー決定）。ヘッダーは 500・126 の縦型ロゴを横に並べる（同日 ユーザー指示）。
-ロゴはメール用に縮めた mail/logo*-mail-v2.png（背景を焼き込み済）（約8KB）。画像を止めているアプリでは alt の文字が出る。
+ロゴはメール用に縮めた mail/logo*-mail-v3.png（約12KB）＝透明の背景＋クリーム色の縁取り（ステッカー型）。
+  v2 の背景焼き込みは Gmail のダークモードで四角い箱が浮いた（2026-12-11 ユーザー指摘）＝明るい背景では縁が溶けて今までどおり、暗い背景では縁取りで車体と Giappone が沈まない。画像を止めているアプリでは alt の文字が出る。
 Gmail は <style> を落とすことがあるので、スタイルはすべてタグに直接書く。
 ⚠️ Cloudflare Functions 用の JS 版が functions/_lib/mail_html.js にある（登録のお礼・工具の新着通知）。
    決まりや配色を変えたら両方を直す（2026-11-10 にバイト単位で同じ出力を確認済み）。
@@ -68,8 +69,8 @@ def _paragraph(lines):
 SITE_URL = "https://www.registro500.com"
 # ヘッダーのロゴ（左から）。(画像URL, alt, リンク先)
 LOGOS = [
-    (f"{SITE_URL}/mail/logo500-mail-v2.png", "Registro500 Giappone", f"{SITE_URL}/"),
-    (f"{SITE_URL}/mail/logo126-mail-v2.png", "Registro126 Giappone", f"{SITE_URL}/126/"),
+    (f"{SITE_URL}/mail/logo500-mail-v3.png", "Registro500 Giappone", f"{SITE_URL}/"),
+    (f"{SITE_URL}/mail/logo126-mail-v3.png", "Registro126 Giappone", f"{SITE_URL}/126/"),
 ]
 LOGO_W = 150   # 1つの表示幅（px）＝スマホでも2つ横に並ぶ
 
