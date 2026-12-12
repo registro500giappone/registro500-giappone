@@ -1084,6 +1084,16 @@
         if (raw.ModelSelectA === 'その他') requiredFields.push(['ModelTextA', '車種名']);
         if (raw.ModelSelectB === 'その他') requiredFields.push(['ModelTextB', 'モデル詳細']);
         if (raw.EngineTypeSelect === 'その他') requiredFields.push(['EngineTypeText', 'エンジン形式']);
+        // 現行型アバルト（FIAT ABARTH × 2007年以降）の新規登録は受け付けない＝Scorpione へ（2026-12-12 管理人指示）
+        {
+          const yr = parseInt(String(raw.Year || '').replace(/[^0-9]/g, '').slice(0, 4), 10);
+          if (!raw.DocumentID && raw.ModelSelectA === 'FIAT ABARTH' && yr >= 2007) {
+            alert('2007年以降の現行型アバルトは、Registro500 では登録できません。\n姉妹サイト Registro Scorpione（registroscorpione.com）でご登録ください。');
+            const h = document.getElementById('scorpioneHint');
+            if (h) { h.hidden = false; h.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            return;
+          }
+        }
         const missing = requiredFields.find(([k]) => !raw[k] || String(raw[k]).trim() === '');
         if (missing) {
           const [key, label] = missing;
@@ -1096,16 +1106,6 @@
             if (el && el.type !== 'hidden' && el.focus) el.focus();
           }
           return;
-        }
-        // 現行型アバルト（FIAT ABARTH × 2007年以降）の新規登録は受け付けない＝Scorpione へ（2026-12-12 管理人指示）
-        {
-          const yr = parseInt(String(raw.Year || '').replace(/[^0-9]/g, '').slice(0, 4), 10);
-          if (!raw.DocumentID && raw.ModelSelectA === 'FIAT ABARTH' && yr >= 2007) {
-            alert('2007年以降の現行型アバルトは、Registro500 では登録できません。\n姉妹サイト Registro Scorpione（registroscorpione.com）でご登録ください。');
-            const h = document.getElementById('scorpioneHint');
-            if (h) { h.hidden = false; h.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-            return;
-          }
         }
         submitBtn.disabled = true; submitBtn.textContent = "保存中...";
         try {
