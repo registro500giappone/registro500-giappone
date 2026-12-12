@@ -334,6 +334,8 @@
           <label>年式 <span class="badge-required">必須</span></label>
           <input type="text" name="Year" placeholder="1970等" pattern="[0-9]{4}" title="4桁の西暦で入力してください" required>
           <p style="font-size:0.8rem; color:var(--rg-muted); margin:0.4rem 0 0; line-height:1.6;">製造年（分かる範囲で）をご記入ください。レストアなどで車検証の初度登録年しか分からない場合は、そちらでも構いません。</p>
+          <!-- 現行型（2007年〜）のアバルトは Scorpione へ案内（2026-12-12 管理人指示・新規登録は止める＝既存車の編集は止めない） -->
+          <p id="scorpioneHint" hidden style="font-size:0.85rem; margin:0.5rem 0 0; padding:0.6rem 0.8rem; line-height:1.6; background:var(--rg-accent-soft); border-left:4px solid var(--rg-accent); border-radius:0.4rem;">2007年以降の現行型アバルトは、こちらでは登録できません。姉妹サイト <a href="https://registroscorpione.com/register" target="_blank" rel="noopener">Registro Scorpione</a> でご登録ください（ログインは別になります）。</p>
         </div>
 
         <div class="photo-grid main-photo-solo">
@@ -864,6 +866,7 @@
           const wrap = document.getElementById(id + 'Wrapper');
           if (sel && wrap) wrap.style.display = (sel.value === 'その他') ? 'block' : 'none';
         });
+        if (window.rgScorpioneHint) window.rgScorpioneHint();
         // 車両ステータス（既存編集時のみ表示）
         const statusSection = document.getElementById('vehicleStatusSection');
         const isSoldCheckbox = document.getElementById('isSoldCheckbox');
@@ -1081,6 +1084,16 @@
         if (raw.ModelSelectA === 'その他') requiredFields.push(['ModelTextA', '車種名']);
         if (raw.ModelSelectB === 'その他') requiredFields.push(['ModelTextB', 'モデル詳細']);
         if (raw.EngineTypeSelect === 'その他') requiredFields.push(['EngineTypeText', 'エンジン形式']);
+        // 現行型アバルト（FIAT ABARTH × 2007年以降）の新規登録は受け付けない＝Scorpione へ（2026-12-12 管理人指示）
+        {
+          const yr = parseInt(String(raw.Year || '').replace(/[^0-9]/g, '').slice(0, 4), 10);
+          if (!raw.DocumentID && raw.ModelSelectA === 'FIAT ABARTH' && yr >= 2007) {
+            alert('2007年以降の現行型アバルトは、Registro500 では登録できません。\n姉妹サイト Registro Scorpione（registroscorpione.com）でご登録ください。');
+            const h = document.getElementById('scorpioneHint');
+            if (h) { h.hidden = false; h.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            return;
+          }
+        }
         const missing = requiredFields.find(([k]) => !raw[k] || String(raw[k]).trim() === '');
         if (missing) {
           const [key, label] = missing;
@@ -1702,5 +1715,20 @@
     })();
   </script>
 <!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "60f959409b1e4eb29308eeb53615812a"}'></script><!-- End Cloudflare Web Analytics -->
+<script>
+  // 現行型アバルト（FIAT ABARTH × 2007年以降）なら Scorpione の案内を出す
+  (function () {
+    const form = document.getElementById('carForm') || document;
+    const check = () => {
+      const a = document.getElementById('ModelSelectA'), y = document.querySelector('[name="Year"]'), h = document.getElementById('scorpioneHint');
+      if (!a || !y || !h) return;
+      const yr = parseInt(String(y.value).replace(/[^0-9]/g, '').slice(0, 4), 10);
+      h.hidden = !(a.value === 'FIAT ABARTH' && yr >= 2007);
+    };
+    window.rgScorpioneHint = check;
+    form.addEventListener('input', check);
+    form.addEventListener('change', check);
+  })();
+</script>
 </body>
 </html>
