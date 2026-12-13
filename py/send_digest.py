@@ -98,6 +98,10 @@ METOO_NOTICE_ON = True
 # 数は画面に出さない。ボタンは整備手帳の公開スイッチと一緒にしか出ないので、公開前は押されず何も送らない。
 MAINT_HELPFUL_NOTICE_ON = True
 
+# ストーリー・ブログ紹介の「👍 よかった」を、投稿の車の持ち主にだけ翌朝まとめて知らせる（2026-12-13）。
+# ⚠️文面は管理人の OK 前＝OK が出るまで False のまま。数は画面に出さない。
+CHEER_NOTICE_ON = False
+
 # 車をすべて手放した人に「お知らせだけ続けますか？」を1回だけ（2026-11-04・Amici の段5）。
 # ⚠️このメールは /amici（車なしでお知らせを受け取る登録画面）への案内＝入口と同じ＝入口を開ける日まで False。
 # 対象＝手放して FORMER_ASK_DAYS 日以内・いま手放していない車が1台も無い・まだ聞いていない・週刊にまだ登録していない人。
@@ -854,6 +858,102 @@ def send_maint_helpful_notices():
     log(f"整備の参考になった: {sent}通送信" + ("（DRY RUN＝管理者宛・記録なし）" if DRY_RUN else ""))
 
 
+def send_cheer_notices():
+    """ストーリー・ブログ紹介に「👍 よかった」が押された車の持ち主へ、1人1通の知らせを送る。
+    send_maint_helpful_notices と同じ扱い（数は画面に出さない・非公開/非表示・同じ持ち主・売却済み・宛先なしは送らず台帳にだけ記録）。"""
+    if not CHEER_NOTICE_ON:
+        return
+    now = datetime.now(timezone.utc)
+    window_start = (now - timedelta(days=WINDOW_DAYS)).isoformat().replace("+00:00", "Z")
+    presses = sb_select("post_cheers", "kind,item_id,car_id,created_at",
+                        {"created_at": f"gte.{window_start}"}, "order=created_at.asc")
+    if not presses:
+        log("よかった: 知らせる対象なし")
+        return
+    ids = sorted({p["item_id"] for p in presses})
+    in_ids = ",".join(ids)
+    done = {(r["kind"], r["item_id"], r["car_id"]) for r in sb_select(
+        "post_cheer_notices", "kind,item_id,car_id", {"item_id": f"in.({in_ids})"})}
+    presses = [p for p in presses if (p["kind"], p["item_id"], p["car_id"]) not in done]
+    if not presses:
+        log("よかった: 知らせる対象なし（すべて知らせ済み）")
+        return
+
+    eps = {r["id"]: r for r in sb_select(
+        "car_episodes", "id,car_id,title,is_published", {"id": f"in.({in_ids})"})}
+    arts = {r["id"]: r for r in sb_select(
+        "owner_articles", "id,car_id,title,is_hidden", {"id": f"in.({in_ids})"})}
+
+    def target(p):
+        if p["kind"] == "episode":
+            r = eps.get(p["item_id"])
+            return (r, bool(r and r.get("is_published")))
+        r = arts.get(p["item_id"])
+        return (r, bool(r and not r.get("is_hidden")))
+
+    car_ids = sorted({p["car_id"] for p in presses}
+                     | {target(p)[0]["car_id"] for p in presses if target(p)[0]})
+    in_cars = ",".join('"' + str(i) + '"' for i in car_ids)
+    cars = {c["document_id"]: c for c in sb_select(
+        "cars", "document_id,handle_name,model_display_c,owner_email,owner_user_id,is_sold",
+        {"document_id": f"in.({in_cars})"})}
+
+    by_mail = {}
+    for p in presses:
+        rec, ok = target(p)
+        if not rec or not ok:
+            continue                       # 消えた・非公開/非表示に戻した投稿は知らせない（記録もしない＝14日で対象外になる）
+        owner, presser = cars.get(rec["car_id"]) or {}, cars.get(p["car_id"]) or {}
+        mail = str(owner.get("owner_email") or "").strip().lower()
+        same_owner = owner.get("owner_user_id") and owner.get("owner_user_id") == presser.get("owner_user_id")
+        entry = by_mail.setdefault(mail, {"name": owner.get("handle_name") or "オーナー", "items": [], "keys": []})
+        entry["keys"].append({"kind": p["kind"], "item_id": p["item_id"], "car_id": p["car_id"]})
+        if same_owner or owner.get("is_sold") or "@" not in mail:
+            continue                       # 送らないが記録はする（翌日以降も読み直さないため）
+        who = (presser.get("handle_name") or "オーナー") + "さん"
+        if presser.get("model_display_c"):
+            who += "（" + presser["model_display_c"] + "）"
+        if p["kind"] == "episode":
+            url = SITE + "/episode?ep=" + str(rec["id"])
+        else:
+            url = SITE + "/detail?doc=" + str(rec["car_id"]) + "#history"
+        entry["items"].append(((p["kind"], rec["id"]), rec["title"], who, url))
+
+    sent = 0
+    for mail, entry in by_mail.items():
+        if entry["items"] and (tok := notice_token(mail))[0]:
+            lines = []
+            for key in dict.fromkeys(k for k, _, _, _ in entry["items"]):
+                first = next(i for i in entry["items"] if i[0] == key)
+                lines.append("・" + first[1])
+                lines += [f"　　👍 よかった ― {w}" for k, _, w, _ in entry["items"] if k == key]
+                lines.append(f"　　{_u(first[3])}")
+            body = (
+                f"{entry['name']}さん\n\n"
+                "あなたが書いたストーリー・紹介した記事を読んで、ほかのオーナーが「よかった」と伝えてくれました。\n\n"
+                + "\n".join(lines) + "\n\n"
+                "ありがとうございます。\n\n"
+                "---------------------------------------------------------\n"
+                "このメールは、ストーリーやブログ紹介に「よかった」が押されたとき、翌朝にまとめて1通だけお送りしています。"
+                "「よかった」の数はサイトには表示せず、このメールでだけお知らせしています。\n"
+                "Registro500 / Registro126 Giappone")
+            to = ADMIN_EMAIL if DRY_RUN else mail
+            try:
+                send_notice(to, ("[DRY RUN] " if DRY_RUN else "") + "【Registro500/126】あなたの投稿を読んで「よかった」と伝えてくれたオーナーがいます",
+                            body, tok[1])
+                sent += 1
+            except Exception as e:
+                log(f"よかった: 送信エラー（{entry['name']}）: {e}")
+                continue                   # 記録しない＝翌朝もう一度
+        if DRY_RUN:
+            continue                       # 試運転は記録しない
+        try:
+            sb_upsert("post_cheer_notices", entry["keys"], on_conflict="kind,item_id,car_id", ignore_dup=True)
+        except Exception as e:
+            log(f"よかった: 記録エラー（{entry['name']}）: {e}")
+    log(f"よかった: {sent}通送信" + ("（DRY RUN＝管理者宛・記録なし）" if DRY_RUN else ""))
+
+
 def send_former_owner_asks():
     if not FORMER_ASK_ON:
         log("手放した人への問いかけ: スイッチ OFF")
@@ -1055,6 +1155,12 @@ if __name__ == "__main__":
         log(f"❌ 整備の参考になったの知らせでエラー: {err}")
         send_admin_alert("【要確認】整備の参考になったの知らせ失敗",
                          f"send_digest.py の send_maint_helpful_notices で例外が発生しました: {err}")
+    try:
+        send_cheer_notices()
+    except Exception as err:
+        log(f"❌ よかったの知らせでエラー: {err}")
+        send_admin_alert("【要確認】よかったの知らせ失敗",
+                         f"send_digest.py の send_cheer_notices で例外が発生しました: {err}")
     try:
         send_former_owner_asks()
     except Exception as err:
