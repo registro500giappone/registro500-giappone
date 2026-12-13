@@ -7,6 +7,7 @@
     + '.rg-cheer-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;box-sizing:border-box;background:none;border:1px solid var(--rg-accent,var(--mv-accent,#1f5c3d));border-radius:999px;padding:0 16px;font:inherit;font-size:.85rem;color:var(--rg-accent,var(--mv-accent,#1f5c3d));cursor:pointer}'
     + '.rg-cheer-btn.on{background:var(--rg-accent,var(--mv-accent,#1f5c3d));color:#fff}'
     + '.rg-cheer-note{font-size:.75rem;color:var(--rg-muted,var(--mv-muted,#7a705f))}'
+    + '.rg-cheer-login{flex-basis:100%;max-width:360px;margin:8px auto 0;text-align:left}'
     + '.rg-cheer-note a{color:var(--rg-accent,var(--mv-accent,#1f5c3d))}';
   let cssDone = false;
   function injectCss() {
@@ -68,9 +69,16 @@
       b.addEventListener('click', () => {
         tr('cheer_guest', { kind: item.kind });
         b.remove();
-        note.textContent = '登録オーナーとしてログインすると押せます ';
-        const a = el('a', null, 'ログインする'); a.href = ctx.loginHref;
-        note.appendChild(a);
+        note.textContent = '登録オーナーとしてログインすると押せます';
+        // その場でログイン（rg-login.js があるページ）。ログインできたら同じページを読み直す＝ボタンが押せる状態で戻る
+        if (window.RG && RG.login && RG.login.mount) {
+          const box = el('div', 'rg-cheer-login');
+          s.appendChild(box);
+          RG.login.mount(box, { sb: ctx.client, onVerified: () => location.reload() });
+        } else {
+          const a = el('a', null, 'ログインする'); a.href = ctx.loginHref;
+          note.append(' ', a);
+        }
       });
       return;
     }
