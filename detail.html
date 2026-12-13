@@ -24,6 +24,8 @@
   <script src="/rg-util.js"></script>
   <!-- 左下「一つ前に戻る」（ホーム画面起動時のみ）／右下「先頭へ」の浮かぶボタン -->
   <script src="fab-nav.js" defer></script>
+  <script src="/rg-login.js"></script>
+  <script src="/cheer.js?v=20261213b"></script>
   <script src="/owner-notes.js" defer></script>
   <!-- 車載マエストロの判定基準とシール意匠の正本（equipment-edit.html / equipment.html と共有） -->
   <script src="equipment-maestro.js"></script>
@@ -1639,7 +1641,9 @@
       const sub = [isIgUrl(url) ? 'Instagram の投稿' : a.site_name ? `${esc(a.site_name)} の記事` : '記事'];
       if (a.is_maintenance) sub.push('🔧 整備');
       if (a.is_hidden) sub.push('伏せています（あなたにだけ見えています）');
-      return `${title} <span style="font-size:.78rem;color:var(--rg-muted);">（${sub.join('・')}）</span>`;
+      // 「👍 よかった」の置き場（伏せた記事には置かない。中身は renderHistoryRows で入れる）
+      const cheer = a.is_hidden || !a.id ? '' : `<div data-cheer-art="${esc(a.id)}"></div>`;
+      return `${title} <span style="font-size:.78rem;color:var(--rg-muted);">（${sub.join('・')}）</span>${cheer}`;
     }
     // 「整備手帳」に入る行＝整備の記録と、整備の記事。箇所は両方の areas
     function isMaintRow(r) { return r.kind === 'maint' || (r.kind === 'article' && r.article.is_maintenance); }
@@ -1701,6 +1705,13 @@
         const rec = rgMaintRecs[slot.dataset.mid];
         if (rec) slot.appendChild(MaintView.renderItem(rec, { emoji: '🔧' }));
       });
+      if (window.Cheer && currentCar) {
+        Cheer.init(supabaseClient, { loginHref: '/my-maintenance', track: (n, p) => { if (typeof gtag === 'function') gtag('event', n, p || {}); } });
+        list.querySelectorAll('[data-cheer-art]').forEach(h => {
+          const cs = Cheer.slot({ kind: 'article', id: h.dataset.cheerArt, car_id: currentCar.document_id });
+          if (cs) h.appendChild(cs);
+        });
+      }
       list.querySelectorAll('[data-hmode]').forEach(b => b.onclick = () => {
         rgHistoryFilter = { mode: b.dataset.hmode, area: null };
         renderHistoryRows(8);
