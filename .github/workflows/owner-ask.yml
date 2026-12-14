@@ -24,7 +24,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # 二重に動かさない止め具（cron-dispatch 2026-12-14）：Cloudflare の Worker が workflow_dispatch で押した回が
+  # 直近 20時間 にあれば、GitHub の定時（schedule・遅れて届く保険）はここで止める。手で押した回も「済」と数える。
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      skip: ${{ steps.chk.outputs.skip }}
+    steps:
+      - name: 直近に dispatch の実行があれば止める
+        id: chk
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cutoff=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh run list --repo "${{ github.repository }}" --workflow owner-ask.yml --event workflow_dispatch --limit 30 --json createdAt --jq "[.[] | select(.createdAt > \"$cutoff\")] | length" || echo 0)
+          echo "直近 20時間 の dispatch 実行: ${n:-0} 件"
+          if [ "${n:-0}" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
+
   ask:
+    needs: guard
+    if: needs.guard.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
