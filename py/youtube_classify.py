@@ -22,24 +22,18 @@ import argparse
 import json
 import os
 import re
-import sys
 import time
 
 import google.generativeai as genai
-from dotenv import load_dotenv
-from supabase import create_client
+from common import cfg, require, get_supabase, utf8_stdout
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+utf8_stdout()
 
 PY_DIR = os.path.dirname(os.path.abspath(__file__))
-load_dotenv(os.path.join(PY_DIR, ".env"))
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-SUPABASE_WRITE_KEY = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ["SUPABASE_KEY"]
-GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+# py/.env（無ければ環境変数）を common.cfg で読む。書込キーは get_supabase() の既定（service_role 優先）。
+require("SUPABASE_URL", "GEMINI_API_KEY")
+GEMINI_API_KEY = cfg("GEMINI_API_KEY")
 
 genai.configure(api_key=GEMINI_API_KEY)
 MODEL_NAME = "models/gemini-flash-lite-latest"
@@ -126,7 +120,7 @@ def main():
     ap.add_argument("--limit", type=int, default=0, help="処理件数の上限（0=全部）")
     args = ap.parse_args()
 
-    supabase = create_client(SUPABASE_URL, SUPABASE_WRITE_KEY)
+    supabase = get_supabase()
     child_cats, parts, vehs = load_master(supabase)
     cat_slugs = {c["slug"] for c in child_cats}
     part_slugs = {p["slug"] for p in parts}

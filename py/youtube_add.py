@@ -21,15 +21,12 @@ import argparse
 import re
 import sys
 
-from supabase import create_client
+from common import get_supabase, utf8_stdout
 
 # 取得・整形ロジックは youtube_fetch.py を流用（module import で .env も読まれる）
 import youtube_fetch as yf
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+utf8_stdout()
 
 
 def extract_video_id(url_or_id):
@@ -71,7 +68,7 @@ def main():
     row = yf.to_video_row(items[0], source_tier=args.tier)
     row["recommended_by_name"] = args.by  # None=無記名
 
-    supabase = create_client(yf.SUPABASE_URL, yf.SUPABASE_WRITE_KEY)
+    supabase = get_supabase()
 
     print(f"videos へ upsert: {row.get('title_original')!r} / {row.get('channel_name')!r}")
     supabase.table("videos").upsert(row, on_conflict="youtube_id").execute()

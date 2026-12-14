@@ -14,24 +14,18 @@ env (py/.env): SUPABASE_URL / SUPABASE_KEY
 使い方: python gen_video_sitemap.py
 """
 import os
-import sys
 from xml.sax.saxutils import escape
 from urllib.parse import quote
 
-from dotenv import load_dotenv
-from supabase import create_client
+from common import require, get_supabase, utf8_stdout
 
-try:
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-except Exception:
-    pass
+utf8_stdout()
 
 PY_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(PY_DIR)
-load_dotenv(os.path.join(PY_DIR, ".env"))
 
-SUPABASE_URL = os.environ["SUPABASE_URL"]
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY") or os.environ["SUPABASE_SERVICE_KEY"]
+# キーは get_supabase(public_first=True)＝SUPABASE_KEY（公開キー）優先・無ければ SUPABASE_SERVICE_KEY。
+require("SUPABASE_URL")
 
 SITE_BASE = "https://www.registro500.com"
 OUT_PATH = os.path.join(REPO_ROOT, "sitemap-videos.xml")
@@ -88,7 +82,7 @@ def build_xml(rows):
 
 
 def main():
-    supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+    supabase = get_supabase(public_first=True)
     rows = fetch_all_videos(supabase)
     xml = build_xml(rows)
     with open(OUT_PATH, "w", encoding="utf-8", newline="\n") as f:
