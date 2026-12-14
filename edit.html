@@ -832,7 +832,7 @@
             submitBtn.disabled = false; submitBtn.textContent = "変更を保存する";
             fillForm(car);
             document.getElementById('photoInstantNote').hidden = false;
-            document.getElementById('editMultiPick').hidden = false;
+            refreshMultiPick();
             if (!['photo_front','photo_side','photo_rear','photo_engine','photo_steering_cluster','photo_interior'].some(c => car[c])) {
               const ph0 = [...document.querySelectorAll('details.opt-section')].find(d => d.querySelector('.photo-grid'));
               if (ph0) ph0.open = true;
@@ -960,6 +960,7 @@
 
       document.getElementById('cropDoneBtn').onclick = async () => {
         if(!cropper || !activeTarget) return;
+        if (MULTI_TEST && multi.files.length) { multi.used[activeTarget] = true; hideCropper(); multiNext(); return; }
         const canvas = cropper.getCroppedCanvas({ width: 1000, height: 1000 });
         document.getElementById('cropDoneBtn').innerText = "処理中...";
         document.getElementById('cropDoneBtn').disabled = true;
@@ -984,11 +985,14 @@
       // 複数の写真を選ぶ→1枚ずつ「どの枠に入れるか」を選んで範囲を決める→その場で保存→次の写真。
       // 入れられるのは空いている枠だけ（載っている写真を黙って差し替えない）。枠の名前と中身がずれないよう、枠は写真ごとに本人が選ぶ。
       const multi = { files: [], i: 0, used: {}, where: '' };
+      // ⚠️試しモード（プレビューでの実機確認用・本番に出す前に外す）：?multitest=1 で、埋まっている枠も空きとして扱い、上げず保存もしない
+      const MULTI_TEST = /[?&]multitest=1\b/.test(location.search);
       const multiInput = document.getElementById('multiFileInput');
       function multiFreeSlots() {
         return WL_SLOTS.filter(sl => {
           if (multi.used[sl.target]) return false;
           if (multi.where === 'welcome') return !welcome.added[sl.col];
+          if (MULTI_TEST) return true;
           const inp = document.querySelector(`input[name="${sl.target}"]`);
           return !(inp && inp.value);
         });
@@ -1022,7 +1026,7 @@
       function renderCropSlots() {
         const bar = document.getElementById('cropSlotBar'), chips = document.getElementById('cropSlotChips');
         bar.hidden = false;
-        document.getElementById('cropSlotCount').textContent = `${multi.i + 1} / ${multi.files.length} 枚目`;
+        document.getElementById('cropSlotCount').textContent = `${multi.i + 1} / ${multi.files.length} 枚目` + (MULTI_TEST ? '（試しモード・保存しません）' : '');
         chips.innerHTML = '';
         multiFreeSlots().forEach(sl => {
           const b = document.createElement('button');
@@ -1036,8 +1040,18 @@
       function multiEndBatch() {
         multi.files = []; multi.i = 0; multi.used = {};
         document.getElementById('cropSlotBar').hidden = true;
+        refreshMultiPick();
       }
       document.getElementById('editMultiPick').onclick = () => multiStart('edit');
+      // 空いている枠が1つもない車にはボタンを出さない（押してから「空いていない」と言わない）
+      function refreshMultiPick() {
+        const prev = multi.where;
+        multi.where = 'edit'; const editFree = multiFreeSlots().length; multi.where = 'welcome'; const wlFree = multiFreeSlots().length;
+        multi.where = prev;
+        const docId = document.getElementById('DocumentID').value;
+        document.getElementById('editMultiPick').hidden = !(docId && editFree);
+        document.getElementById('wlMultiPick').hidden = !wlFree;
+      }
 
       // 登録済みの車を編集中に追加の6枠へ写真を入れたら、その列だけをすぐ保存する（押し忘れで消えないように）。
       // メイン写真・新規登録のフォームは対象外（下の「変更を保存する」で保存）。
@@ -1063,6 +1077,7 @@
         // 読み込み時の値も更新＝あとの「変更を保存する」で差分に出ない（photo_add の二重計上も防ぐ）
         originalData[sl.col] = url;
         msg.textContent = '載せました';
+        if (!multi.files.length) refreshMultiPick();
         if (typeof gtag === 'function') gtag('event', 'photo_add', { slot: sl.slot, where: 'edit' });
         msg._t = setTimeout(() => { msg.textContent = ''; }, 4000);
       }
@@ -1120,7 +1135,7 @@
         wlEl('wlCarLink').href = url; wlEl('wlEndLink').href = url;
         wlEl('welcomePanel').style.display = 'block';
         wlEl('wlPhotoPick').hidden = false; wlEl('wlPhotoDone').hidden = true;
-        renderWlSlots();
+        renderWlSlots(); refreshMultiPick();
         wlShow('wlStepPhoto');
       }
       // 愛車のページをシェア＝スマホは共有シート（URL だけ渡す＝相手にはその車のカードが届く）・無ければ URL をコピー。detail.html の carShortUrl と同じ形
@@ -1152,6 +1167,7 @@
         wlEl('wlPhotoDoneText').textContent = `${batch.join('・')}の写真を載せました。`;
         wlEl('wlPhotoMore').hidden = WL_SLOTS.every(x => welcome.added[x.col]);
         renderWlSlots();
+        if (!multi.files.length) refreshMultiPick();
       }
       wlEl('wlMultiPick').onclick = () => { wlEl('wlPhotoMsg').textContent = ''; wlEl('wlPhotoMsg').className = 'wl-msg'; multiStart('welcome'); };
       wlEl('wlPhotoMore').onclick = () => { wlEl('wlPhotoDone').hidden = true; wlEl('wlPhotoPick').hidden = false; };
