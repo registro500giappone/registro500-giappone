@@ -38,8 +38,8 @@
     .opt-section { border:1px solid var(--rg-border,#e5e5e5); border-radius:8px; margin:0.8rem 0; background:#fff; }
     .opt-summary { cursor:pointer; padding:0.85rem 1rem; font-weight:600; font-size:0.97rem; display:flex; justify-content:space-between; align-items:center; list-style:none; user-select:none; }
     .opt-summary::-webkit-details-marker { display:none; }
-    .opt-summary::after { content:'＋ 追加'; font-size:0.78rem; font-weight:normal; color:var(--rg-muted,#888); white-space:nowrap; margin-left:0.8rem; }
-    .opt-section[open] > .opt-summary::after { content:'－ 閉じる'; }
+    .opt-summary::after { content:'開く ▼'; font-size:0.78rem; font-weight:normal; color:var(--rg-muted,#888); white-space:nowrap; margin-left:0.8rem; }
+    .opt-section[open] > .opt-summary::after { content:'閉じる ▲'; }
     .opt-section[open] > .opt-summary { border-bottom:1px solid var(--rg-border,#e5e5e5); margin-bottom:0.6rem; }
     .opt-section > *:not(summary) { margin-left:1rem; margin-right:1rem; }
     .opt-section[open] > *:last-child { margin-bottom:0.9rem; }
@@ -57,6 +57,8 @@
     .photo-upload-box { border: 1px solid #ddd; border-radius: 8px; padding: 8px; text-align: center; background: #fff; cursor: pointer; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; position: relative; }
     .preview-area { width: 100%; aspect-ratio: 1/1; background: #f0f0f0; border-radius: 4px; overflow: hidden; display: flex; align-items: center; justify-content: center; margin-bottom: 5px; }
     .preview-img { width: 100%; height: 100%; object-fit: cover; display: none; }
+    /* 空いている枠に「＋ 押して選ぶ」（2026-12-14＝押せる枠だと分かるように） */
+    .photo-upload-box:not(.has-photo) .preview-area::before { content: '＋\A押して選ぶ'; white-space: pre; font-size: 0.78rem; line-height: 1.5; color: var(--rg-muted); }
     .photo-label { font-size: 0.75rem; font-weight: bold; margin-bottom: 4px; color: #444; }
 
     /* トリミングボタン用 */
@@ -73,6 +75,7 @@
     /* まとめて選ぶ（2026-12-14 D2）：切り抜きの画面で、この写真をどの枠に入れるかを選ぶ */
     .crop-slotbar { background: #111; color: #ddd; padding: 0 15px 12px; font-size: 0.82rem; }
     .crop-slotbar[hidden] { display: none; }
+    .cropper-hint { color: #ddd; font-size: 0.82rem; line-height: 1.5; margin-bottom: 6px; }
     .crop-slotbar-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
     .crop-slotbar-chips { display: flex; flex-wrap: wrap; gap: 6px; }
     .crop-chip { background: #222; color: #ddd; border: 1px solid #555; border-radius: 999px; padding: 6px 12px; font-size: 0.82rem; cursor: pointer; }
@@ -80,6 +83,34 @@
     .crop-skip { background: none; border: none; color: #aaa; text-decoration: underline; font-size: 0.78rem; cursor: pointer; padding: 4px; }
     .multi-pick { display: inline-block; margin: 0 0 10px; padding: 8px 16px; border: 1px solid var(--rg-border); border-radius: 999px; background: var(--rg-surface); color: var(--rg-text); font-size: 0.88rem; font-weight: 600; cursor: pointer; }
     .multi-pick[hidden] { display: none; }
+    /* 写真の見出し（2026-12-14）・保存前の1回だけの確認・登録直後の一問ずつ */
+    .photo-head { margin: 1.4rem 0 0.4rem; }
+    .photo-head-title { font-size: 1rem; margin: 0 0 0.3rem; }
+    .photo-head-sub { font-size: 0.78rem; font-weight: normal; color: var(--rg-muted); margin-left: 0.3rem; }
+    .photo-head-note { font-size: 0.82rem; color: var(--rg-muted); margin: 0 0 0.6rem; line-height: 1.6; }
+    .multi-pick-main { background: var(--rg-accent); color: #fff; border-color: var(--rg-accent); }
+    #photoConfirm { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 3000; align-items: center; justify-content: center; padding: 16px; }
+    #photoConfirm .pc-card { background: var(--rg-surface, #fff); color: var(--rg-text); border-radius: 12px; max-width: 420px; width: 100%; padding: 1.2rem 1.1rem; max-height: 90vh; overflow: auto; }
+    #photoConfirm h3 { font-size: 1.02rem; margin: 0 0 0.5rem; line-height: 1.5; }
+    #photoConfirm p { font-size: 0.88rem; line-height: 1.7; margin: 0 0 0.8rem; }
+    .pc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 0.9rem; }
+    .pc-grid .pc-main { grid-column: span 2; grid-row: span 2; }
+    .pc-tile { aspect-ratio: 1; border-radius: 6px; overflow: hidden; border: 1px dashed var(--rg-border); display: flex; align-items: center; justify-content: center; font-size: 0.68rem; color: var(--rg-muted); background: var(--rg-bg, #faf8f4); }
+    .pc-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .pc-tile.filled { border-style: solid; }
+    .pc-actions { display: flex; flex-direction: column; gap: 8px; }
+    .pc-actions button { padding: 0.75rem; border-radius: 8px; font-size: 0.95rem; font-weight: 600; cursor: pointer; border: 1px solid var(--rg-border); background: var(--rg-surface, #fff); color: var(--rg-text); }
+    .pc-actions .pc-add { background: var(--rg-accent); border-color: var(--rg-accent); color: #fff; }
+    .wl-q-title { font-size: 1rem; margin: 0.2rem 0 0.6rem; }
+    .wl-q-count { font-size: 0.78rem; color: var(--rg-muted); margin: 0 0 0.3rem; }
+    .wl-q-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 0.6rem; }
+    .wl-q-opts button { padding: 0.65rem 1rem; border: 1px solid var(--rg-border); border-radius: 999px; background: var(--rg-surface); color: var(--rg-text); font-size: 0.95rem; font-weight: 600; cursor: pointer; }
+    .wl-q-other { display: flex; gap: 6px; align-items: center; margin: 0 0 0.6rem; }
+    .wl-q-other input { width: 7em; }
+    .wl-q-other[hidden] { display: none; }
+    .photo-grid-extra { grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .photo-grid-extra .photo-label { font-size: 0.72rem; }
+    .photo-grid-extra .photo-upload-box { min-height: 0; padding: 6px; }
     .btn-crop-cancel { background: none; border: 1px solid #666; color: #ccc; padding: 8px 20px; border-radius: 999px; cursor: pointer; margin-right: 10px; }
 
     .submit-bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px)); background: rgba(255,255,255,0.98); border-top: 1px solid #ccc; text-align: center; z-index: 100; display: flex; gap: 12px; justify-content: center; }
@@ -164,7 +195,7 @@
       .risk-note { background: #2d1a1e; border-color: #5c2830; }
       .opt-section { background: #2b2721; }
       /* アクセント塗り潰しボタンは暗地で淡緑になるため、文字は白ではなく濃色にする */
-      #rgLogin .rgl-main, #rgLogin .login-reload, #emailChangeSendBtn, #emailChangeVerifyBtn { color: #1a1714 !important; }
+      #rgLogin .rgl-main, #rgLogin .login-reload, #emailChangeSendBtn, #emailChangeVerifyBtn, .multi-pick-main, .pc-actions .pc-add { color: #1a1714 !important; }
     }
 
     /* ─── ナンバーマスキングモーダル ─── */
@@ -259,7 +290,7 @@
         <input type="hidden" id="DocumentID" name="DocumentID">
 
         <h2 class="rg-section-title">まずはこれだけ（必須）</h2>
-        <p class="req-note" style="background:var(--rg-accent-soft); border-color:var(--rg-accent-border); color:var(--rg-accent);">登録に必要なのは下の6項目だけ。まずは気軽に登録して、あとから愛車の情報を少しずつ育てていけます。</p>
+        <p class="req-note" style="background:var(--rg-accent-soft); border-color:var(--rg-accent-border); color:var(--rg-accent);">このサイトは、1台1台の写真と仕様が揃うほど価値が上がる記録です。入れた分だけ、愛車のページに「同じ仕様の車が何台いるか」が出て、<a href="/stats">登録車の集計</a>もより正確になります。必須は下の6項目です。</p>
 
         <!-- 車両タイプは入り口（index）で確定済み -->
         <input type="hidden" id="CarType" name="CarType" value="500">
@@ -351,6 +382,13 @@
           <p id="scorpioneHint" hidden style="font-size:0.85rem; margin:0.5rem 0 0; padding:0.6rem 0.8rem; line-height:1.6; background:var(--rg-accent-soft); border-left:4px solid var(--rg-accent); border-radius:0.4rem;">2007年以降の現行型アバルトは、こちらでは登録できません。姉妹サイト <a href="https://registroscorpione.com/register" target="_blank" rel="noopener">Registro Scorpione</a> でご登録ください（ログインは別になります）。</p>
         </div>
 
+        <!-- 写真（2026-12-14 管理人 1A：6枠を折りたたまずにメインの下へ・まとめて選べる・3枚以上を基本の形に） -->
+        <div class="photo-head">
+          <h3 class="photo-head-title">愛車の写真 <span class="photo-head-sub">3枚以上がおすすめ・7枚まで並びます</span></h3>
+          <p class="photo-head-note">愛車のページには、メイン写真を先頭に正面・側面・エンジン・内装などが並びます。枠の名前は目安です。撮ってある写真を、まとめて選べます。</p>
+          <button type="button" class="multi-pick multi-pick-main" id="editMultiPick" hidden>📷 写真をまとめて選ぶ（何枚でも）</button>
+          <p class="photo-instant-note" id="photoInstantNote" hidden>写真は、選んで範囲を決めるとその場で載ります。</p>
+        </div>
         <div class="photo-grid main-photo-solo">
           <div class="photo-upload-box js-photo-upload" data-target="PhotoMain">
             <span class="photo-label">★メイン写真 <span class="badge-required">必須</span></span>
@@ -359,12 +397,52 @@
             <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoMain')">✂ 範囲調整</button>
           </div>
         </div>
+        <div class="photo-grid photo-grid-extra">
+          <div class="photo-upload-box js-photo-upload" data-target="PhotoFront">
+            <span class="photo-label">正面</span>
+            <div class="preview-area"><img class="preview-img"></div>
+            <input type="hidden" name="PhotoFront">
+            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoFront')">✂ 範囲調整</button>
+          </div>
+          <div class="photo-upload-box js-photo-upload" data-target="PhotoSide">
+            <span class="photo-label">側面</span>
+            <div class="preview-area"><img class="preview-img"></div>
+            <input type="hidden" name="PhotoSide">
+            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoSide')">✂ 範囲調整</button>
+          </div>
+          <div class="photo-upload-box js-photo-upload" data-target="PhotoRear">
+            <span class="photo-label">背面</span>
+            <div class="preview-area"><img class="preview-img"></div>
+            <input type="hidden" name="PhotoRear">
+            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoRear')">✂ 範囲調整</button>
+          </div>
+          <div class="photo-upload-box js-photo-upload" data-target="PhotoEngine">
+            <span class="photo-label">エンジン</span>
+            <div class="preview-area"><img class="preview-img"></div>
+            <input type="hidden" name="PhotoEngine">
+            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoEngine')">✂ 範囲調整</button>
+          </div>
+          <div class="photo-upload-box js-photo-upload" data-target="PhotoSteeringCluster">
+            <span class="photo-label">ハンドル周り</span>
+            <div class="preview-area"><img class="preview-img"></div>
+            <input type="hidden" name="PhotoSteeringCluster">
+            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoSteeringCluster')">✂ 範囲調整</button>
+          </div>
+          <div class="photo-upload-box js-photo-upload" data-target="PhotoInterior">
+            <span class="photo-label">内装</span>
+            <div class="preview-area"><img class="preview-img"></div>
+            <input type="hidden" name="PhotoInterior">
+            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoInterior')">✂ 範囲調整</button>
+          </div>
+        </div>
         <!-- 登録の前の注意（2026-11-05 howto から移した＝写真を選ぶその場で要るため） -->
         <p style="font-size:0.8rem; color:var(--rg-muted); margin:0.4rem 0 0; line-height:1.6;">ナンバープレートを自動で隠す機能はありません。公開して問題のない写真を、あらかじめご自身で加工してから選んでください。登録すると<a href="/policy">利用規約・プライバシーポリシー</a>に同意したものとみなします。</p>
-        <p class="req-note">✓ ここまで入力すれば、下の「新しく登録する」ボタンで登録できます。詳しい仕様は登録後でも追加できます。</p>
+        <!-- 2026-12-14 管理人 1A：ここで「登録できます」と言うと下の項目が飛ばされる＝言い方を変え、登録できる旨はフォームの最後へ -->
+        <h3 class="photo-head-title" style="margin-top:1.6rem;">愛車の仕様</h3>
+        <p class="photo-head-note">分かるものは今、分からないものはあとからでも、ぜひ入れてください。押して選ぶだけの項目がほとんどです。入れた分だけ、愛車のページの「この車の立ち位置」（同じ仕様の車が何台いるか）に出ます。</p>
 
         <details class="opt-section" data-opt>
-        <summary class="opt-summary">車両の詳細（色・サイズ・ハンドルなど・任意）</summary>
+        <summary class="opt-summary">車両の詳細（色・全長・定員・ハンドル）</summary>
           <label>ボディカラー</label><input type="text" name="BodyColor">
         
         <div class="inline-small">
@@ -387,7 +465,7 @@
         </details>
 
         <details class="opt-section" data-opt>
-        <summary class="opt-summary">🔧 エンジン関係（任意・あとででOK）</summary>
+        <summary class="opt-summary">🔧 エンジン（排気量・点火・キャブなど）</summary>
         <label>排気量(cc)</label><input type="number" name="EngineCC" min="0" max="9999">
         
         <label>エンジン形式</label>
@@ -461,7 +539,7 @@
         </details>
 
         <details class="opt-section" data-opt>
-        <summary class="opt-summary">⚙ 駆動系・足回り（任意）</summary>
+        <summary class="opt-summary">⚙ 駆動系・足回り（ミッション・タイヤなど）</summary>
         <div class="inline-small">
           <div><label>ミッション</label>
             <div class="radio-group">
@@ -508,7 +586,7 @@
         </details>
 
         <details class="opt-section" data-opt>
-        <summary class="opt-summary">🛢 オイル・バッテリー（任意）</summary>
+        <summary class="opt-summary">🛢 オイル・バッテリー（銘柄・交換の目安）</summary>
         <div class="inline-small">
           <div><label>エンジンオイル</label><input type="text" name="EngineOil"></div>
           <div><label>交換周期</label><input type="text" name="EngineOilInterval"></div>
@@ -521,11 +599,11 @@
 
         </details>
 
-        <h2 class="rg-section-title">この1台のこと（任意）</h2>
+        <h2 class="rg-section-title">この1台のこと</h2>
         <textarea name="Highlights" placeholder="出会ったきっかけ、気に入っているところ、手を入れたところ。あなたの言葉でどうぞ。"></textarea>
 
         <details class="opt-section" data-opt>
-        <summary class="opt-summary">🔗 SNS / Web（任意）</summary>
+        <summary class="opt-summary">🔗 SNS・ブログ（愛車のページからリンク）</summary>
         <div class="inline-small">
           <div><label>X (Twitter)</label><input type="text" name="X_Twitter" placeholder="@..."></div>
           <div><label>Instagram</label><input type="text" name="Instagram"></div>
@@ -542,51 +620,10 @@
 
         </details>
 
-        <details class="opt-section" data-opt>
-        <summary class="opt-summary">📷 他の写真を追加（正面・側面・内装など・任意）</summary>
-        <p class="photo-instant-note" id="photoInstantNote" hidden>写真は、選んで範囲を決めるとその場で載ります。</p>
-        <button type="button" class="multi-pick" id="editMultiPick" hidden>📷 まとめて選ぶ</button>
-        <div class="photo-grid">
-          <div class="photo-upload-box js-photo-upload" data-target="PhotoFront">
-            <span class="photo-label">正面</span>
-            <div class="preview-area"><img class="preview-img"></div>
-            <input type="hidden" name="PhotoFront">
-            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoFront')">✂ 範囲調整</button>
-          </div>
-          <div class="photo-upload-box js-photo-upload" data-target="PhotoSide">
-            <span class="photo-label">側面</span>
-            <div class="preview-area"><img class="preview-img"></div>
-            <input type="hidden" name="PhotoSide">
-            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoSide')">✂ 範囲調整</button>
-          </div>
-          <div class="photo-upload-box js-photo-upload" data-target="PhotoRear">
-            <span class="photo-label">背面</span>
-            <div class="preview-area"><img class="preview-img"></div>
-            <input type="hidden" name="PhotoRear">
-            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoRear')">✂ 範囲調整</button>
-          </div>
-          <div class="photo-upload-box js-photo-upload" data-target="PhotoEngine">
-            <span class="photo-label">エンジン</span>
-            <div class="preview-area"><img class="preview-img"></div>
-            <input type="hidden" name="PhotoEngine">
-            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoEngine')">✂ 範囲調整</button>
-          </div>
-          <div class="photo-upload-box js-photo-upload" data-target="PhotoSteeringCluster">
-            <span class="photo-label">ハンドル周り</span>
-            <div class="preview-area"><img class="preview-img"></div>
-            <input type="hidden" name="PhotoSteeringCluster">
-            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoSteeringCluster')">✂ 範囲調整</button>
-          </div>
-          <div class="photo-upload-box js-photo-upload" data-target="PhotoInterior">
-            <span class="photo-label">内装</span>
-            <div class="preview-area"><img class="preview-img"></div>
-            <input type="hidden" name="PhotoInterior">
-            <button type="button" class="btn-re-crop" onclick="startReCrop(event, 'PhotoInterior')">✂ 範囲調整</button>
-          </div>
-        </div>
-        </details>
         <input type="file" id="globalFileInput" accept="image/*" style="display:none;">
         <input type="file" id="multiFileInput" accept="image/*" multiple style="display:none;">
+
+        <p class="req-note" id="reqNoteEnd">✓ 必須の6項目が入っていれば、下の「新しく登録する」で登録できます。仕様や写真は、登録のあとでも足せます。</p>
 
         <div class="risk-note">
           <strong>【重要】メッセージ機能について</strong><br>
@@ -594,7 +631,7 @@
         </div>
 
         <!-- 車両ステータス（既存編集時のみ表示） -->
-        <div id="vehicleStatusSection" style="display:none; margin-top:1.5rem; padding:1rem 1.2rem; border:1px solid var(--rg-border); border-radius:8px; background:#fafaf8;">
+        <div id="vehicleStatusSection" style="display:none; margin-top:1.5rem; padding:1rem 1.2rem; border:1px solid var(--rg-border); border-radius:8px; background:var(--rg-surface-sub, #fafaf8);">
           <h2 class="rg-section-title" style="margin-top:0; margin-bottom:0.6rem; font-size:1rem;">車両ステータス</h2>
           <label style="display:flex; align-items:flex-start; gap:0.6rem; cursor:pointer; font-size:0.95rem; padding:0.5rem 0;">
             <input type="checkbox" id="isSoldCheckbox" style="width:18px; height:18px; flex-shrink:0; margin-top:2px;">
@@ -606,7 +643,7 @@
         </div>
 
         <!-- 公式SNSでの紹介設定（既存編集時のみ表示） -->
-        <div id="snsShareSection" style="display:none; margin-top:1rem; padding:1rem 1.2rem; border:1px solid var(--rg-border); border-radius:8px; background:#fafaf8;">
+        <div id="snsShareSection" style="display:none; margin-top:1rem; padding:1rem 1.2rem; border:1px solid var(--rg-border); border-radius:8px; background:var(--rg-surface-sub, #fafaf8);">
           <h2 class="rg-section-title" style="margin-top:0; margin-bottom:0.6rem; font-size:1rem;">公式SNSでの紹介について</h2>
           <label style="display:flex; align-items:flex-start; gap:0.6rem; cursor:pointer; font-size:0.95rem; padding:0.5rem 0;">
             <input type="checkbox" id="snsShareOptoutCheckbox" style="width:18px; height:18px; flex-shrink:0; margin-top:2px;">
@@ -644,6 +681,15 @@
         </div>
         <p class="wl-msg" id="wlPhotoMsg" role="status"></p>
       </div>
+      <div class="wl-step" id="wlStepSpec" hidden>
+        <p style="font-size:0.85rem;line-height:1.6;margin:0 0 0.6rem;">入れた仕様は、愛車のページの「この車の立ち位置」（同じ仕様の車が何台いるか）に出ます。</p>
+        <p class="wl-q-count" id="wlQCount"></p>
+        <h3 class="wl-q-title" id="wlQTitle"></h3>
+        <div class="wl-q-opts" id="wlQOpts"></div>
+        <div class="wl-q-other" id="wlQOther" hidden><input type="number" id="wlQOtherInput" inputmode="numeric"><span id="wlQUnit"></span><button type="button" class="wl-skip" id="wlQOtherSave">これで保存</button></div>
+        <div class="wl-actions"><button type="button" class="wl-skip" id="wlQSkip">わからない・あとで</button><button type="button" class="wl-skip" id="wlQSkipAll">仕様はあとでまとめて</button></div>
+        <p class="wl-msg" id="wlQMsg" role="status"></p>
+      </div>
       <div class="wl-step" id="wlStepHl" hidden>
         <h3>この1台のことを、ひとこと</h3>
         <p>出会ったきっかけ、気に入っているところ、手を入れたところ。ひとことで構いません。</p>
@@ -668,7 +714,7 @@
   <!-- ナンバーマスキングモーダル（車外写真のみ表示） -->
   <div id="maskingModal">
     <div class="mask-header">
-      <span>📷 ナンバーをぼかす（任意）</span>
+      <span>📷 ナンバーをぼかす</span>
       <button class="btn-mask-outline" onclick="skipMasking()">スキップ →</button>
     </div>
     <div class="mask-body">
@@ -695,6 +741,19 @@
     </div>
   </div>
 
+  <!-- 保存の前に1回だけ（新規登録で写真が1〜2枚のとき・2026-12-14 管理人 1A） -->
+  <div id="photoConfirm" role="dialog" aria-modal="true" aria-labelledby="pcTitle">
+    <div class="pc-card">
+      <h3 id="pcTitle">愛車のページには、写真が7枚まで並びます</h3>
+      <div class="pc-grid" id="pcGrid"></div>
+      <p id="pcText"></p>
+      <div class="pc-actions">
+        <button type="button" class="pc-add" id="pcAdd">📷 写真を足す</button>
+        <button type="button" id="pcGo">このまま登録する</button>
+      </div>
+    </div>
+  </div>
+
   <div id="cropperModal">
     <div class="cropper-header">
       <span>写真をトリミング</span>
@@ -709,6 +768,7 @@
       <img id="cropperImage" style="max-width: 100%;">
     </div>
     <div class="cropper-footer">
+      <div class="cropper-hint">枠の角を引くと範囲の大きさを、写真をずらすと位置を変えられます。2本指で拡大・縮小もできます。</div>
       <div class="cropper-warning">※確定して保存すると、切り抜く前の元の状態には戻せません。</div>
       <button class="btn-crop-done" id="cropDoneBtn">この範囲で確定</button>
     </div>
@@ -815,11 +875,18 @@
       }
 
       window.showBlankForm = function() {
+        // 登録フォームを開いた数（sign_up との比で、フォームの長さが登録を減らしていないかを見る・12-14）
+        if (typeof gtag === 'function') gtag('event', 'register_form_view');
         pageLoading.style.display = 'none'; carSelectionArea.style.display = 'none'; formContent.style.display = 'block';
         document.getElementById('submitBar').style.display = 'flex';
         submitBtn.disabled = false; submitBtn.textContent = "新しく登録する";
         document.getElementById('DocumentID').value = ""; carForm.reset();
         document.querySelectorAll('.preview-img').forEach(img => img.style.display = 'none');
+        document.querySelectorAll('.js-photo-upload').forEach(b => b.classList.remove('has-photo'));
+        photoConfirm.shown = false; photoConfirm.declined = false; refreshMultiPick();
+        // 押して選ぶだけの項目が多い「車両の詳細」「エンジン」は開いた状態で見せる（2026-12-14 管理人 1A）
+        document.querySelectorAll('details.opt-section').forEach((d, i) => { d.open = i < 2; });
+        document.getElementById('reqNoteEnd').hidden = false;
       };
 
       async function loadSpecificCar(docId) {
@@ -832,14 +899,12 @@
             submitBtn.disabled = false; submitBtn.textContent = "変更を保存する";
             fillForm(car);
             document.getElementById('photoInstantNote').hidden = false;
+            document.getElementById('reqNoteEnd').hidden = true;   // 「新しく登録する」の案内は新規登録だけ
             refreshMultiPick();
-            if (!['photo_front','photo_side','photo_rear','photo_engine','photo_steering_cluster','photo_interior'].some(c => car[c])) {
-              const ph0 = [...document.querySelectorAll('details.opt-section')].find(d => d.querySelector('.photo-grid'));
-              if (ph0) ph0.open = true;
-            }
+            // 写真の7枠は折りたたまずに出ている（2026-12-14）＝?open=photos はその見出しへ送るだけ
             if (new URLSearchParams(location.search).get('open') === 'photos') {
-              const ph = [...document.querySelectorAll('details.opt-section')].find(d => d.querySelector('.photo-grid'));
-              if (ph) { ph.open = true; setTimeout(() => ph.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
+              const ph = document.querySelector('.photo-head');
+              if (ph) setTimeout(() => ph.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
             }
           }
         } catch (e) { alert("読込失敗"); }
@@ -921,6 +986,7 @@
         const box = document.querySelector(`[data-target="${target}"]`); if (!box) return;
         const img = box.querySelector('.preview-img'), input = box.querySelector(`input[name="${target}"]`);
         input.value = url || ""; if (url) { img.src = url; img.style.display = 'block'; } else img.style.display = 'none';
+        box.classList.toggle('has-photo', !!url);
       }
 
       document.querySelectorAll('.js-photo-upload').forEach(box => {
@@ -985,8 +1051,10 @@
       // 入れられるのは空いている枠だけ（載っている写真を黙って差し替えない）。枠の名前と中身がずれないよう、枠は写真ごとに本人が選ぶ。
       const multi = { files: [], i: 0, used: {}, where: '' };
       const multiInput = document.getElementById('multiFileInput');
+      // フォームではメイン写真も入れ先にする（新規登録はメインも空＝まとめて選んだ1枚目がメインに入る）
       function multiFreeSlots() {
-        return WL_SLOTS.filter(sl => {
+        const list = multi.where === 'welcome' ? WL_SLOTS : [{ target: 'PhotoMain', label: 'メイン' }, ...WL_SLOTS];
+        return list.filter(sl => {
           if (multi.used[sl.target]) return false;
           if (multi.where === 'welcome') return !welcome.added[sl.col];
           const inp = document.querySelector(`input[name="${sl.target}"]`);
@@ -1045,7 +1113,7 @@
         multi.where = 'edit'; const editFree = multiFreeSlots().length; multi.where = 'welcome'; const wlFree = multiFreeSlots().length;
         multi.where = prev;
         const docId = document.getElementById('DocumentID').value;
-        document.getElementById('editMultiPick').hidden = !(docId && editFree);
+        document.getElementById('editMultiPick').hidden = !editFree;
         document.getElementById('wlMultiPick').hidden = !wlFree;
       }
 
@@ -1108,7 +1176,7 @@
       const wlEl = id => document.getElementById(id);
       const wlTrack = (name, params) => { if (typeof gtag === 'function') gtag('event', name, params); };
       const wlShow = step => {
-        ['wlStepPhoto', 'wlStepHl', 'wlStepEnd'].forEach(id => { wlEl(id).hidden = (id !== step); });
+        ['wlStepPhoto', 'wlStepSpec', 'wlStepHl', 'wlStepEnd'].forEach(id => { wlEl(id).hidden = (id !== step); });
         wlEl('welcomePanel').scrollIntoView({ block: 'start' });
       };
       function renderWlSlots() {
@@ -1124,6 +1192,7 @@
       }
       function showWelcome(docId) {
         welcome.docId = docId; welcome.added = {};
+        WL_SLOTS.forEach(sl => { const v = formVal(sl.target); if (v) welcome.added[sl.col] = v; });
         formContent.style.display = 'none';
         document.getElementById('submitBar').style.display = 'none';
         wlEl('wlDocId').textContent = docId;
@@ -1132,6 +1201,7 @@
         wlEl('welcomePanel').style.display = 'block';
         wlEl('wlPhotoPick').hidden = false; wlEl('wlPhotoDone').hidden = true;
         renderWlSlots(); refreshMultiPick();
+        if (WL_SLOTS.every(sl => welcome.added[sl.col]) || photoConfirm.declined) { wlSpecStart(); return; }
         wlShow('wlStepPhoto');
       }
       // 愛車のページをシェア＝スマホは共有シート（URL だけ渡す＝相手にはその車のカードが届く）・無ければ URL をコピー。detail.html の carShortUrl と同じ形
@@ -1167,8 +1237,64 @@
       }
       wlEl('wlMultiPick').onclick = () => { wlEl('wlPhotoMsg').textContent = ''; wlEl('wlPhotoMsg').className = 'wl-msg'; multiStart('welcome'); };
       wlEl('wlPhotoMore').onclick = () => { wlEl('wlPhotoDone').hidden = true; wlEl('wlPhotoPick').hidden = false; };
-      wlEl('wlPhotoSkip').onclick = () => { wlTrack('welcome_step', { step: 'photo', action: 'skip' }); welcome.pickMode = false; wlShow('wlStepHl'); };
-      wlEl('wlPhotoNext').onclick = () => { wlTrack('welcome_step', { step: 'photo', action: 'save' }); welcome.pickMode = false; wlShow('wlStepHl'); };
+      wlEl('wlPhotoSkip').onclick = () => { wlTrack('welcome_step', { step: 'photo', action: 'skip' }); welcome.pickMode = false; wlSpecStart(); };
+      wlEl('wlPhotoNext').onclick = () => { wlTrack('welcome_step', { step: 'photo', action: 'save' }); welcome.pickMode = false; wlSpecStart(); };
+
+      // ───────── 登録直後：写真以外を一問ずつ（2026-12-14 管理人 2A） ─────────
+      // 登録フォームで空のまま来た項目だけ、押すだけで答えられるものを聞く。聞くのは車両ページ「この車の立ち位置」に出る項目だけ（12-14 管理人 1A）。押したらその列だけすぐ保存。
+      const WL_QS = [
+        { name: 'EngineCC', col: 'engine_cc', q: '排気量は？', opts: ct => ct === '126' ? ['594', '652', '704'] : ['479', '499', '594', '650'], unit: 'cc', other: true },
+        { name: 'IgnitionType', col: 'ignition_type', q: '点火は？', opts: () => ['ポイント', 'セミトラ', 'フルトラ'] },
+        { name: 'Steering', col: 'steering', q: 'ハンドルは右・左どちらですか？', opts: () => ['左', '右'] },
+        { name: 'Wheel', col: 'wheel', q: 'ホイールは？', opts: () => ['純正', '社外'] },
+        { name: 'TireType', col: 'tire_type', q: 'タイヤは？', opts: () => ['チューブ', 'チューブレス'] }
+      ];
+      const wlSpec = { list: [], i: 0 };
+      function formVal(name) {
+        const els = carForm.querySelectorAll(`[name="${name}"]`);
+        if (!els.length) return '';
+        if (els[0].type === 'radio') { const c = carForm.querySelector(`[name="${name}"]:checked`); return c ? c.value : ''; }
+        return String(els[0].value || '').trim();
+      }
+      function wlSpecStart() {
+        wlSpec.list = WL_QS.filter(q => !formVal(q.name)); wlSpec.i = 0;
+        if (!wlSpec.list.length) { wlShow('wlStepHl'); return; }
+        wlShow('wlStepSpec'); wlSpecRender();
+      }
+      function wlSpecRender() {
+        const q = wlSpec.list[wlSpec.i];
+        if (!q) { wlShow('wlStepHl'); return; }
+        const ct = document.getElementById('CarType').value;
+        wlEl('wlQCount').textContent = `${wlSpec.i + 1} / ${wlSpec.list.length}　押すだけで保存されます`;
+        wlEl('wlQTitle').textContent = q.q;
+        wlEl('wlQMsg').textContent = ''; wlEl('wlQMsg').className = 'wl-msg';
+        const box = wlEl('wlQOpts'); box.innerHTML = '';
+        q.opts(ct).forEach(v => {
+          const b = document.createElement('button'); b.type = 'button'; b.textContent = v + (q.unit || '');
+          b.onclick = () => wlSpecSave(q, v); box.appendChild(b);
+        });
+        if (q.other) {
+          const b = document.createElement('button'); b.type = 'button'; b.textContent = 'ほかの数字';
+          b.onclick = () => { wlEl('wlQOther').hidden = false; wlEl('wlQOtherInput').focus(); }; box.appendChild(b);
+        }
+        wlEl('wlQOther').hidden = true; wlEl('wlQOtherInput').value = ''; wlEl('wlQUnit').textContent = q.unit || '';
+      }
+      async function wlSpecSave(q, v) {
+        const msg = wlEl('wlQMsg');
+        msg.className = 'wl-msg'; msg.textContent = '保存しています…';
+        const val = q.col === 'engine_cc' ? parseInt(v, 10) : v;
+        if (q.col === 'engine_cc' && !(val > 0 && val < 10000)) { msg.className = 'wl-msg err'; msg.textContent = '数字で入れてください。'; return; }
+        const { error } = await supabaseClient.from('cars')
+          .update({ [q.col]: val, updated_at: new Date().toISOString() })
+          .eq('document_id', welcome.docId);
+        if (error) { msg.className = 'wl-msg err'; msg.textContent = '保存できませんでした。時間をおいて、もう一度押してください。'; return; }
+        wlTrack('welcome_spec', { field: q.col, action: 'save' });
+        wlSpec.i++; wlSpecRender();
+      }
+      wlEl('wlQOtherSave').onclick = () => { const q = wlSpec.list[wlSpec.i]; if (q) wlSpecSave(q, wlEl('wlQOtherInput').value); };
+      // 一続きが長くなりすぎないよう、残りの問いをまとめて飛ばせる出口（12-14 俯瞰の見直し）
+      wlEl('wlQSkipAll').onclick = () => { wlTrack('welcome_spec', { action: 'skip_all', left: wlSpec.list.length - wlSpec.i }); wlSpec.i = wlSpec.list.length; wlSpecRender(); };
+      wlEl('wlQSkip').onclick = () => { const q = wlSpec.list[wlSpec.i]; if (q) wlTrack('welcome_spec', { field: q.col, action: 'skip' }); wlSpec.i++; wlSpecRender(); };
       wlEl('wlHlSkip').onclick = () => { wlTrack('welcome_step', { step: 'highlights', action: 'skip' }); wlEl('wlEndText').textContent = 'あとから、愛車のページの「＋」やマイメニューの編集で書き足せます。'; wlShow('wlStepEnd'); };
       wlEl('wlHlSave').onclick = async () => {
         const text = wlEl('wlHighlights').value.trim();
@@ -1185,6 +1311,35 @@
         wlTrack('welcome_step', { step: 'highlights', action: 'save' });
         wlEl('wlEndText').textContent = 'ありがとうございます。あとからも、愛車のページの「＋」やマイメニューの編集で書き足せます。';
         wlShow('wlStepEnd');
+      };
+
+      // ───────── 保存の前に1回だけ：写真が1〜2枚のとき、7枚並んだ姿を見せる（2026-12-14 管理人 1A） ─────────
+      const photoConfirm = { shown: false, n: 0, declined: false };
+      function openPhotoConfirm(n) {
+        photoConfirm.n = n;
+        const grid = document.getElementById('pcGrid'); grid.innerHTML = '';
+        [{ target: 'PhotoMain', label: 'メイン' }, ...WL_SLOTS].forEach((sl, i) => {
+          const t = document.createElement('div'); t.className = 'pc-tile' + (i === 0 ? ' pc-main' : '');
+          const v = formVal(sl.target);
+          if (v) { const im = document.createElement('img'); im.src = v; im.alt = ''; t.appendChild(im); t.classList.add('filled'); }
+          else t.textContent = sl.label;
+          grid.appendChild(t);
+        });
+        document.getElementById('pcText').textContent = `いまは${n}枚です。正面・エンジン・内装など、撮ってある写真があれば、いっしょに載せませんか。何枚かまとめて選べます。あとからでも足せます。`;
+        document.getElementById('photoConfirm').style.display = 'flex';
+        wlTrack('photo_confirm', { action: 'shown', count: n });
+      }
+      document.getElementById('pcAdd').onclick = () => {
+        document.getElementById('photoConfirm').style.display = 'none';
+        wlTrack('photo_confirm', { action: 'add', count: photoConfirm.n });
+        document.querySelector('.photo-head').scrollIntoView({ block: 'start' });
+        multiStart('edit');
+      };
+      document.getElementById('pcGo').onclick = () => {
+        document.getElementById('photoConfirm').style.display = 'none';
+        wlTrack('photo_confirm', { action: 'continue', count: photoConfirm.n });
+        photoConfirm.declined = true;   // 断った人に、登録直後の画面でまた写真を頼まない
+        submitBtn.click();
       };
 
       submitBtn.onclick = async () => {
@@ -1221,6 +1376,10 @@
             if (el && el.type !== 'hidden' && el.focus) el.focus();
           }
           return;
+        }
+        if (!raw.DocumentID && !photoConfirm.shown) {
+          const n = ['PhotoMain', ...WL_SLOTS.map(x => x.target)].filter(k => raw[k]).length;
+          if (n < 3) { photoConfirm.shown = true; openPhotoConfirm(n); return; }
         }
         submitBtn.disabled = true; submitBtn.textContent = "保存中...";
         try {
