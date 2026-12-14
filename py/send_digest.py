@@ -102,6 +102,15 @@ MAINT_HELPFUL_NOTICE_ON = True
 # ⚠️文面は管理人の OK 前＝OK が出るまで False のまま。数は画面に出さない。
 CHEER_NOTICE_ON = True   # 2026-12-13 文面 OK（管理人）
 
+# 写真や見どころが増えた車（すでにいる車・1台1行・2026-12-14 起票＝312 の GROW_DIGEST_ON と同じ型）。
+# 変わったことは car_history（kind='updated'・fields に photo_* / highlights）から読む。印は digest_grow_marks（maint-notebook/grow_digest_2026-12-14.sql）。
+# ⚠️朝の便は登録オーナー全員に届く＝文面は管理人の OK 前。OK と migration の適用が出るまで False のまま
+#    （False の間は対象を読まず、印も付けない＝True にした日から14日以内の動きが載る）。
+# 同じ車が続けて載らないよう、載せた車は GROW_COOLDOWN_DAYS 日あける（あいだの更新は載せずに印だけ付ける）。
+GROW_DIGEST_ON = False
+GROW_LIST_MAX = 10        # 1通に並べる台数の上限（超えた分は印を付けず翌朝へ）
+GROW_COOLDOWN_DAYS = 14   # 一度載せた車を次に載せるまでの日数
+
 # 車をすべて手放した人に「お知らせだけ続けますか？」を1回だけ（2026-11-04・Amici の段5）。
 # ⚠️このメールは /amici（車なしでお知らせを受け取る登録画面）への案内＝入口と同じ＝入口を開ける日まで False。
 # 対象＝手放して FORMER_ASK_DAYS 日以内・いま手放していない車が1台も無い・まだ聞いていない・週刊にまだ登録していない人。
@@ -443,7 +452,18 @@ def main():
                          if car.get("owner_user_id") and car.get("owner_user_id") == r.get("author_user_id") else "")})
         new_articles = new_articles[:ARTICLES_LIST_MAX]
 
-    if not (news or new_cars or new_events or new_episodes or new_notebooks or new_maint or new_tools or new_articles):
+    # 5d. 写真や見どころが増えた車（GROW_DIGEST_ON のときだけ）。
+    #     手放した車・登録した日の動き・「新しい仲間」の欄に載る車は載せない（印も付けない）。
+    #     読み取りに失敗しても朝の便は止めない（欄を出さないだけ）
+    new_grow, grow_skip = [], []
+    if GROW_DIGEST_ON:
+        try:
+            new_grow, grow_skip = collect_grow(window_start, {c["id"] for c in new_cars})
+        except Exception as e:
+            log(f"❌ 写真や見どころが増えた車: 読み取りエラー（欄を出さずに続けます）: {e}")
+            new_grow, grow_skip = [], []
+
+    if not (news or new_cars or new_events or new_episodes or new_notebooks or new_maint or new_tools or new_articles or new_grow):
         log("配信対象なし")
         if DRY_RUN:
             # 対象が無い日でも Brevo 送信経路まで通しておかないと試運転の意味が薄い
@@ -517,6 +537,15 @@ def main():
         for a in new_articles:
             via = f"・{a['site']}" if a["site"] else ""
             body += f"・「{a['title']}」（{sama(a['owner'])}{via}）\n　{a['url']}\n"
+
+    if new_grow:
+        # ⛔枚数・回数・順位は出さない（car-history/HANDOFF.md）。写真は「増えた」とは言い切れない（差し替えも同じ記録）ので「新しくなりました」
+        body += section("📷", f"写真や見どころが新しくなった車（{len(new_grow)}台）")
+        body += "すでにいる仲間の愛車に、新しい写真や「この1台のこと」が加わりました。\n\n"
+        for g in new_grow:
+            what = ["写真が新しくなりました" if g["photo"] else None,
+                    "「この1台のこと」が書かれました" if g["hl"] else None]
+            body += f"・{g['model']}（{sama(g['owner'])}）：{'・'.join(w for w in what if w)}\n　{_u(SITE + '/detail?doc=' + g['doc'])}\n"
 
     if news:
         body += f"\n■ 📢 お知らせ（{len(news)}件）\n一覧：{_u(SITE + '/news')}\n"
@@ -619,6 +648,13 @@ def main():
             sb_patch("owner_articles", a["id"], {"digest_sent_at": stamp})
         except Exception as e:
             log(f"owner_articles 印の更新エラー: {e}")
+    if GROW_DIGEST_ON and (new_grow or grow_skip):
+        try:
+            rows = [{"history_id": h, "car_id": g["doc"], "shown": True} for g in new_grow for h in g["hids"]]
+            rows += [{"history_id": h, "car_id": d, "shown": False} for d, hs in grow_skip for h in hs]
+            sb_upsert("digest_grow_marks", rows, on_conflict="history_id", ignore_dup=True)
+        except Exception as e:
+            log(f"digest_grow_marks 印の更新エラー: {e}")
     for n in news:
         try:
             sb_patch("news", n["id"], {
@@ -639,6 +675,51 @@ def main():
         log(f"❌ 記事を紹介した知らせでエラー: {e}")
         send_admin_alert("【要確認】記事を紹介した知らせの失敗",
                          f"send_digest.py の send_article_notices で例外が発生しました: {e}")
+
+
+def collect_grow(window_start, new_car_ids):
+    """写真や見どころが新しくなった車を1台1行で集める。戻り＝(載せる車のリスト, 印だけ付ける [(車, [履歴id])])。
+    ・対象＝car_history の kind='updated' で fields に photo_ か highlights を含む行（印が無いもの）
+    ・除く＝手放した車・登録日と同じ日の動き（初期入力）・「新しい仲間」の欄に載る車・見どころを消しただけの更新
+    ・同じ車は GROW_COOLDOWN_DAYS 日以内に載せていれば載せない（印だけ付ける）"""
+    hist = sb_select("car_history", "id,car_id,fields,occurred_at",
+                     {"kind": "eq.updated", "occurred_at": f"gte.{window_start}",
+                      "or": "(fields.like.*photo_*,fields.like.*highlights*)"},
+                     "order=occurred_at.asc")
+    if not hist:
+        return [], []
+    done = {r["history_id"] for r in sb_select(
+        "digest_grow_marks", "history_id", {"history_id": "in.(" + ",".join(str(h["id"]) for h in hist) + ")"})}
+    hist = [h for h in hist if h["id"] not in done]
+    if not hist:
+        return [], []
+    in_cars = ",".join('"' + str(i) + '"' for i in sorted({h["car_id"] for h in hist}))
+    cars = {c["document_id"]: c for c in sb_select(
+        "cars", "document_id,handle_name,model_display_c,is_sold,created_at,highlights",
+        {"document_id": f"in.({in_cars})"})}
+    cool_start = (datetime.now(timezone.utc) - timedelta(days=GROW_COOLDOWN_DAYS)).isoformat().replace("+00:00", "Z")
+    cooled = {r["car_id"] for r in sb_select(
+        "digest_grow_marks", "car_id", {"shown": "eq.true", "created_at": f"gte.{cool_start}"})}
+    groups, skip = {}, {}
+    for h in hist:
+        c = cars.get(h["car_id"])
+        if not c or c.get("is_sold") or h["car_id"] in new_car_ids or jst_date(h["occurred_at"]) == jst_date(c["created_at"]):
+            continue                       # 載せない・印も付けない（14日で対象から外れる）
+        cols = [x.strip() for x in str(h.get("fields") or "").split(",") if x.strip()]
+        photo = any(x.startswith("photo_") for x in cols)
+        hl = "highlights" in cols and bool(str(c.get("highlights") or "").strip())   # 見どころを消した更新は載せない
+        if not (photo or hl):
+            continue
+        if h["car_id"] in cooled:
+            skip.setdefault(h["car_id"], []).append(h["id"])
+            continue
+        g = groups.setdefault(h["car_id"], {"doc": h["car_id"], "owner": c.get("handle_name") or "オーナー",
+                                            "model": c.get("model_display_c") or "FIAT 500",
+                                            "photo": False, "hl": False, "hids": []})
+        g["photo"] = g["photo"] or photo
+        g["hl"] = g["hl"] or hl
+        g["hids"].append(h["id"])
+    return list(groups.values())[:GROW_LIST_MAX], list(skip.items())
 
 
 def send_article_notices(articles):
@@ -884,7 +965,16 @@ def send_cheer_notices():
     arts = {r["id"]: r for r in sb_select(
         "owner_articles", "id,car_id,title,is_hidden", {"id": f"in.({in_ids})"})}
 
+    # 見どころ（kind='highlight'）＝item_id は cars.id。見どころが空・売却済みなら知らせない
+    hls = {}
+    for r in sb_select("cars", "id,document_id,highlights,is_sold", {"id": f"in.({in_ids})"}):
+        hls[r["id"]] = {"id": r["id"], "car_id": r["document_id"], "title": "この1台のこと",
+                        "ok": bool(str(r.get("highlights") or "").strip()) and not r.get("is_sold")}
+
     def target(p):
+        if p["kind"] == "highlight":
+            r = hls.get(p["item_id"])
+            return (r, bool(r and r["ok"]))
         if p["kind"] == "episode":
             r = eps.get(p["item_id"])
             return (r, bool(r and r.get("is_published")))
@@ -915,6 +1005,8 @@ def send_cheer_notices():
             who += "（" + presser["model_display_c"] + "）"
         if p["kind"] == "episode":
             url = SITE + "/episode?ep=" + str(rec["id"])
+        elif p["kind"] == "highlight":
+            url = SITE + "/detail?doc=" + str(rec["car_id"]) + "#highlightsSection"
         else:
             url = SITE + "/detail?doc=" + str(rec["car_id"]) + "#history"
         entry["items"].append(((p["kind"], rec["id"]), rec["title"], who, url))
@@ -930,11 +1022,11 @@ def send_cheer_notices():
                 lines.append(f"　　{_u(first[3])}")
             body = (
                 f"{entry['name']}さん\n\n"
-                "あなたが書いたストーリー・紹介した記事を読んで、ほかのオーナーが「よかった」と伝えてくれました。\n\n"
+                "あなたが書いたストーリー・紹介した記事・「この1台のこと」を読んで、ほかのオーナーが「よかった」と伝えてくれました。\n\n"
                 + "\n".join(lines) + "\n\n"
                 "ありがとうございます。\n\n"
                 "---------------------------------------------------------\n"
-                "このメールは、ストーリーやブログ紹介に「よかった」が押されたとき、翌朝にまとめて1通だけお送りしています。"
+                "このメールは、ストーリー・ブログ紹介・「この1台のこと」に「よかった」が押されたとき、翌朝にまとめて1通だけお送りしています。"
                 "「よかった」の数はサイトには表示せず、このメールでだけお知らせしています。\n"
                 "Registro500 / Registro126 Giappone")
             to = ADMIN_EMAIL if DRY_RUN else mail
