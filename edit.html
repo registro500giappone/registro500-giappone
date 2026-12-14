@@ -687,7 +687,7 @@
         <h3 class="wl-q-title" id="wlQTitle"></h3>
         <div class="wl-q-opts" id="wlQOpts"></div>
         <div class="wl-q-other" id="wlQOther" hidden><input type="number" id="wlQOtherInput" inputmode="numeric"><span id="wlQUnit"></span><button type="button" class="wl-skip" id="wlQOtherSave">これで保存</button></div>
-        <div class="wl-actions"><button type="button" class="wl-skip" id="wlQSkip">わからない・あとで</button></div>
+        <div class="wl-actions"><button type="button" class="wl-skip" id="wlQSkip">わからない・あとで</button><button type="button" class="wl-skip" id="wlQSkipAll">仕様はあとでまとめて</button></div>
         <p class="wl-msg" id="wlQMsg" role="status"></p>
       </div>
       <div class="wl-step" id="wlStepHl" hidden>
@@ -875,6 +875,8 @@
       }
 
       window.showBlankForm = function() {
+        // 登録フォームを開いた数（sign_up との比で、フォームの長さが登録を減らしていないかを見る・12-14）
+        if (typeof gtag === 'function') gtag('event', 'register_form_view');
         pageLoading.style.display = 'none'; carSelectionArea.style.display = 'none'; formContent.style.display = 'block';
         document.getElementById('submitBar').style.display = 'flex';
         submitBtn.disabled = false; submitBtn.textContent = "新しく登録する";
@@ -1239,13 +1241,13 @@
       wlEl('wlPhotoNext').onclick = () => { wlTrack('welcome_step', { step: 'photo', action: 'save' }); welcome.pickMode = false; wlSpecStart(); };
 
       // ───────── 登録直後：写真以外を一問ずつ（2026-12-14 管理人 2A） ─────────
-      // 登録フォームで空のまま来た項目だけ、押すだけで答えられるものを聞く。押したらその列だけすぐ保存。
+      // 登録フォームで空のまま来た項目だけ、押すだけで答えられるものを聞く。聞くのは車両ページ「この車の立ち位置」に出る項目だけ（12-14 管理人 1A）。押したらその列だけすぐ保存。
       const WL_QS = [
         { name: 'EngineCC', col: 'engine_cc', q: '排気量は？', opts: ct => ct === '126' ? ['594', '652', '704'] : ['479', '499', '594', '650'], unit: 'cc', other: true },
-        { name: 'Steering', col: 'steering', q: 'ハンドルは右・左どちらですか？', opts: () => ['左', '右'] },
-        { name: 'Transmission', col: 'transmission', q: 'ミッションは？', opts: () => ['4速', '5速'] },
         { name: 'IgnitionType', col: 'ignition_type', q: '点火は？', opts: () => ['ポイント', 'セミトラ', 'フルトラ'] },
-        { name: 'Generator', col: 'generator', q: '発電機は？', opts: () => ['ダイナモ', 'オルタネーター'] }
+        { name: 'Steering', col: 'steering', q: 'ハンドルは右・左どちらですか？', opts: () => ['左', '右'] },
+        { name: 'Wheel', col: 'wheel', q: 'ホイールは？', opts: () => ['純正', '社外'] },
+        { name: 'TireType', col: 'tire_type', q: 'タイヤは？', opts: () => ['チューブ', 'チューブレス'] }
       ];
       const wlSpec = { list: [], i: 0 };
       function formVal(name) {
@@ -1290,6 +1292,8 @@
         wlSpec.i++; wlSpecRender();
       }
       wlEl('wlQOtherSave').onclick = () => { const q = wlSpec.list[wlSpec.i]; if (q) wlSpecSave(q, wlEl('wlQOtherInput').value); };
+      // 一続きが長くなりすぎないよう、残りの問いをまとめて飛ばせる出口（12-14 俯瞰の見直し）
+      wlEl('wlQSkipAll').onclick = () => { wlTrack('welcome_spec', { action: 'skip_all', left: wlSpec.list.length - wlSpec.i }); wlSpec.i = wlSpec.list.length; wlSpecRender(); };
       wlEl('wlQSkip').onclick = () => { const q = wlSpec.list[wlSpec.i]; if (q) wlTrack('welcome_spec', { field: q.col, action: 'skip' }); wlSpec.i++; wlSpecRender(); };
       wlEl('wlHlSkip').onclick = () => { wlTrack('welcome_step', { step: 'highlights', action: 'skip' }); wlEl('wlEndText').textContent = 'あとから、愛車のページの「＋」やマイメニューの編集で書き足せます。'; wlShow('wlStepEnd'); };
       wlEl('wlHlSave').onclick = async () => {
