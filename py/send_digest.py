@@ -107,7 +107,7 @@ CHEER_NOTICE_ON = True   # 2026-12-13 文面 OK（管理人）
 # ⚠️朝の便は登録オーナー全員に届く＝文面は管理人の OK 前。OK と migration の適用が出るまで False のまま
 #    （False の間は対象を読まず、印も付けない＝True にした日から14日以内の動きが載る）。
 # 同じ車が続けて載らないよう、載せた車は GROW_COOLDOWN_DAYS 日あける（あいだの更新は載せずに印だけ付ける）。
-GROW_DIGEST_ON = False
+GROW_DIGEST_ON = True
 GROW_LIST_MAX = 10        # 1通に並べる台数の上限（超えた分は印を付けず翌朝へ）
 GROW_COOLDOWN_DAYS = 14   # 一度載せた車を次に載せるまでの日数
 
