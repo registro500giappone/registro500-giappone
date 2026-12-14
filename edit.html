@@ -960,7 +960,6 @@
 
       document.getElementById('cropDoneBtn').onclick = async () => {
         if(!cropper || !activeTarget) return;
-        if (MULTI_TEST && multi.files.length) { multi.used[activeTarget] = true; hideCropper(); multiNext(); return; }
         const canvas = cropper.getCroppedCanvas({ width: 1000, height: 1000 });
         document.getElementById('cropDoneBtn').innerText = "処理中...";
         document.getElementById('cropDoneBtn').disabled = true;
@@ -985,16 +984,11 @@
       // 複数の写真を選ぶ→1枚ずつ「どの枠に入れるか」を選んで範囲を決める→その場で保存→次の写真。
       // 入れられるのは空いている枠だけ（載っている写真を黙って差し替えない）。枠の名前と中身がずれないよう、枠は写真ごとに本人が選ぶ。
       const multi = { files: [], i: 0, used: {}, where: '' };
-      // ⚠️試しモード（プレビューでの実機確認用・本番に出す前に外す）：?multitest=1 で、埋まっている枠も空きとして扱い、上げず保存もしない
-      // 車が1台の人は /edit→車両ページ→編集 と移って URL の印が落ちるので、同じタブのあいだは覚えておく
-      try { if (/[?&]multitest=1\b/.test(location.search)) sessionStorage.setItem('rg_multitest', '1'); } catch (e) {}
-      const MULTI_TEST = (() => { try { return sessionStorage.getItem('rg_multitest') === '1'; } catch (e) { return false; } })();
       const multiInput = document.getElementById('multiFileInput');
       function multiFreeSlots() {
         return WL_SLOTS.filter(sl => {
           if (multi.used[sl.target]) return false;
           if (multi.where === 'welcome') return !welcome.added[sl.col];
-          if (MULTI_TEST) return true;
           const inp = document.querySelector(`input[name="${sl.target}"]`);
           return !(inp && inp.value);
         });
@@ -1028,7 +1022,7 @@
       function renderCropSlots() {
         const bar = document.getElementById('cropSlotBar'), chips = document.getElementById('cropSlotChips');
         bar.hidden = false;
-        document.getElementById('cropSlotCount').textContent = `${multi.i + 1} / ${multi.files.length} 枚目` + (MULTI_TEST ? '（試しモード・保存しません）' : '');
+        document.getElementById('cropSlotCount').textContent = `${multi.i + 1} / ${multi.files.length} 枚目`;
         chips.innerHTML = '';
         multiFreeSlots().forEach(sl => {
           const b = document.createElement('button');
