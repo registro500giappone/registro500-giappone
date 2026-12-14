@@ -82,6 +82,18 @@
     /* レイアウト */
     .rg-container { max-width: 1140px; margin: 0 auto; padding: 0 1rem; }
     .rg-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+    /* 持ち主にだけ出す「この1台でできること」（2026-12-14） */
+    .rg-owner-hub { padding: 0.9rem 1rem; margin: 0.5rem 0 1rem; }
+    .rg-owner-hub > summary { cursor: pointer; font-weight: 700; font-size: 1rem; color: var(--rg-text, inherit); list-style: none; min-height: 44px; display: flex; align-items: center; justify-content: space-between; }
+    .rg-owner-hub > summary::-webkit-details-marker { display: none; }
+    .rg-owner-hub > summary::after { content: '▾'; color: var(--rg-muted); }
+    .rg-owner-hub[open] > summary::after { content: '▴'; }
+    .rg-hub-head { font-size: 0.78rem; font-weight: 700; color: var(--rg-accent); letter-spacing: 0.08em; margin: 0.7rem 0 0.2rem; }
+    .rg-hub-item { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.55rem 0.2rem; min-height: 44px; border-top: 1px solid var(--rg-border); text-decoration: none; color: inherit; }
+    .rg-hub-head + .rg-hub-item { border-top: 0; }
+    .rg-hub-ico { font-size: 1.2rem; line-height: 1.4; flex: 0 0 1.6rem; text-align: center; }
+    .rg-hub-txt b { display: block; font-size: 0.95rem; color: var(--rg-accent); }
+    .rg-hub-txt small { display: block; font-size: 0.8rem; color: var(--rg-muted); line-height: 1.5; }
     /* ── 新しい並び（body.layout-v2・2026-12-02 から常時・2026-10-29 ユーザー承認の段B・段C） ──
        物語→歩み→手帳→スペックの順。スペック4枚は1枚にまとめる。PCは左（写真・名前・連絡・ジャンプ）を画面に残す。 */
     .rg-jump, .spec-group-title { display: none; }
@@ -525,7 +537,7 @@
               <p class="standing-note">数が多いほど良い、という意味ではありません。自由記入のため答えが揃わない項目（オイルの銘柄など）はここに出していません。</p>
             </details>
           </section>
-          <section class="rg-card" id="highlightsSection" style="display:none;"><h2 class="rg-section-title" id="highlightsTitle" data-field="highlights">この1台のこと</h2><p id="val_Highlights" style="white-space:pre-wrap;"></p></section>
+          <section class="rg-card" id="highlightsSection" style="display:none;"><h2 class="rg-section-title" id="highlightsTitle" data-field="highlights">この1台のこと</h2><p id="val_Highlights" style="white-space:pre-wrap;"></p><div id="highlightCheer"></div></section>
           <section class="rg-card" id="episodesSection" style="display:none;">
             <h2 class="rg-section-title">この1台の歩み</h2>
             <div id="episodesList"></div>
@@ -740,6 +752,14 @@
       if (specTitle) specTitle.style.display = [...specGroup.querySelectorAll('.js-auto-hide')].some(dl => dl.closest('section')?.style.display !== 'none') ? '' : 'none';
 
       if (car.highlights) { document.getElementById('highlightsSection').style.display = 'block'; document.getElementById('val_Highlights').textContent = car.highlights; }
+      // 見どころにも「👍 よかった」（数は出さない・自分の車には出ない・失敗しても何も出さない）
+      try {
+        if (car.highlights && car.id && window.Cheer && !car.is_sold) {
+          Cheer.init(supabaseClient, { loginHref: '/my-maintenance', track: (n, p) => { if (typeof gtag === 'function') gtag('event', n, p || {}); } });
+          const hs = Cheer.slot({ kind: 'highlight', id: car.id, car_id: car.document_id });
+          if (hs) document.getElementById('highlightCheer').appendChild(hs);
+        }
+      } catch (e) { console.error('[cheer]', e); }
 
       const gallery = document.getElementById('galleryGrid');
       gallery.innerHTML = '';
@@ -1217,6 +1237,49 @@
       gal.insertAdjacentElement('afterend', box);
     }
 
+    // 持ち主にだけ：「この1台でできること」＝マイメニューに畳まれた機能を、目的別・1行の説明つきで開いて並べる（2026-12-14）
+    // ⛔未使用の印・％・件数は出さない。クリックは from=ownerhub で測る（受け側は知らないクエリを無視する）
+    function mountOwnerHub(car, carType) {
+      const old = document.getElementById('ownerHub'); if (old) old.remove();
+      if (car.is_sold) return;                                   // 手放した車には出さない
+      const gal = document.getElementById('gallerySection'); if (!gal) return;
+      const id = encodeURIComponent(car.document_id), ty = encodeURIComponent(carType);
+      const t126 = carType === '126' ? '?type=126' : '';
+      const groups = [
+        { head: '残す', items: [
+          ['maint', '🛠️', '整備手帳', '直した日ややった作業を残すと、次の整備の目安になります。', `/my-maintenance?car=${id}`],
+          ['fuel', '⛽', '給油の記録', '給油のたびに記録すると、燃費と走った距離が見えます。', `/my-fuel?car=${id}`],
+          ['episode', '📖', 'ストーリー', '入手のいきさつや思い出を、日付つきで愛車の歩みに残せます。', `/episode-edit?car=${id}`],
+          ['equipment', '🧰', '車載手帳', '積んでいる工具や予備品を一覧にして残せます。', '/equipment-edit'] ] },
+        { head: '見せる', items: [
+          ['photo', '📷', '写真を足す', '正面・横・エンジンルームなど、枠ごとに写真を足せます。', `/edit?doc=${id}&type=${ty}&open=photos`],
+          ['highlights', '✏️', 'この1台のこと', 'こだわりや手を入れた所を、自分の言葉で書けます。', `/edit?doc=${id}&type=${ty}`],
+          ['articles', '📝', 'ブログ・SNSとつなぐ', '書いたブログや動画を、ほかのオーナーに紹介できます。', '/my-articles'],
+          ['tools', '🔧', 'おすすめの工具・パーツ', '愛用している工具やパーツを、写真つきで紹介できます。', '/tools-edit'],
+          ['paint', '🎨', 'お絵描き帳', '3Dの車に好きな色を塗って、作品を投稿できます。', '/paint-notebook/'] ] },
+        { head: '集まる', items: [
+          ['event', '📅', 'イベント', '開催予定を見て、参加を表明できます。', '/event' + t126],
+          ['spot', '📍', '出没スポット', 'オーナーが集まる場所を見たり、載せたりできます。', '/spot' + t126] ] }
+      ];
+      const withFrom = u => u + (u.indexOf('?') === -1 ? '?' : '&') + 'from=ownerhub';
+      let closed = false; try { closed = localStorage.getItem('rg_ownerhub_closed') === '1'; } catch (e) {}
+      const box = document.createElement('details');
+      box.id = 'ownerHub';
+      box.className = 'rg-card rg-owner-hub';
+      if (!closed) box.open = true;
+      box.innerHTML = '<summary>この1台でできること</summary>' + groups.map(g =>
+        `<div class="rg-hub-group"><div class="rg-hub-head">${esc(g.head)}</div>` + g.items.map(it =>
+          `<a class="rg-hub-item" href="${esc(withFrom(it[4]))}" data-hub="${esc(it[0])}"><span class="rg-hub-ico">${it[1]}</span><span class="rg-hub-txt"><b>${esc(it[2])}</b><small>${esc(it[3])}</small></span></a>`
+        ).join('') + '</div>').join('');
+      box.addEventListener('toggle', () => { try { localStorage.setItem('rg_ownerhub_closed', box.open ? '0' : '1'); } catch (e) {} });
+      box.addEventListener('click', e => {
+        const a = e.target.closest && e.target.closest('a[data-hub]');
+        if (a && typeof gtag === 'function') gtag('event', 'owner_hub_click', { item: a.dataset.hub });
+      });
+      const anchor = document.getElementById('ownerPhotoPlus') || gal;
+      anchor.insertAdjacentElement('afterend', box);
+    }
+
     function updateOwnerUI() {
       if(!currentCar) return;
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
@@ -1244,6 +1307,7 @@
         fillShare(currentCar, true);
         renderProfLink();
         mountPhotoPlus(currentCar, carType);
+        mountOwnerHub(currentCar, carType);
       } else {
         fillShare(currentCar, false);
         document.getElementById('profLink').style.display = 'none';
