@@ -131,6 +131,9 @@
     .wl-primary:disabled { opacity: 0.6; cursor: default; }
     .wl-skip { padding: 0.75rem 1.2rem; border-radius: 999px; border: 1.5px solid #ccc; background: var(--rg-surface); color: var(--rg-muted); font-weight: bold; font-size: 1rem; cursor: pointer; }
     .photo-instant-note { font-size: 0.8rem; color: var(--rg-muted); margin: 0.4rem 0 0.6rem; line-height: 1.6; }
+    .wl-share { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--rg-border); text-align: center; }
+    .wl-share p { margin: 0 0 0.6rem; font-size: 0.88rem; color: var(--rg-muted); line-height: 1.6; }
+    .wl-share-msg { font-size: 0.78rem; color: #2e7d32; margin-left: 8px; }
     .inst-msg { display: block; font-size: 0.75rem; color: #2e7d32; text-align: center; margin-top: 4px; min-height: 1em; }
     .inst-msg.err { color: #c62828; }
     .wl-msg { text-align: center; font-size: 0.85rem; margin: 0.4rem 0 0; min-height: 1.2em; }
@@ -642,6 +645,10 @@
         <p id="wlEndText" style="text-align:center;font-size:0.95rem;color:var(--rg-text);">あとから、愛車のページの「＋」やマイメニューの編集で書き足せます。</p>
         <div class="wl-actions"><a class="wl-primary" id="wlEndLink" href="#">愛車のページを見る</a></div>
       </div>
+      <div class="wl-share" id="wlShare">
+        <p>写真が載った愛車のページを、SNS や友だちに送れます。</p>
+        <button type="button" class="wl-skip" id="wlShareBtn">愛車のページをシェア</button><span class="wl-share-msg" id="wlShareMsg" role="status"></span>
+      </div>
     </section>
   </div>
 
@@ -1034,6 +1041,18 @@
         renderWlSlots();
         wlShow('wlStepPhoto');
       }
+      // 愛車のページをシェア＝スマホは共有シート（URL だけ渡す＝相手にはその車のカードが届く）・無ければ URL をコピー。detail.html の carShortUrl と同じ形
+      let wlShareTimer;
+      wlEl('wlShareBtn').onclick = async () => {
+        const id = welcome.docId;
+        const url = /^DOC_[1-9][0-9]*$/.test(id || '') ? location.origin + '/car/' + id.slice(4) : location.origin + '/detail?doc=' + encodeURIComponent(id);
+        const msg = wlEl('wlShareMsg');
+        const done = () => wlTrack('share_click', { from: 'register', site: '500' });
+        if (navigator.share) { navigator.share({ title: '愛車のページ - Registro500 Giappone', url }).then(done).catch(() => {}); return; }
+        try { await navigator.clipboard.writeText(url); msg.textContent = 'コピーしました'; done(); }
+        catch (e) { msg.textContent = 'コピーできませんでした'; }
+        clearTimeout(wlShareTimer); wlShareTimer = setTimeout(() => { msg.textContent = ''; }, 2500);
+      };
       async function welcomeAfterUpload(target, url) {
         const sl = WL_SLOTS.find(x => x.target === target); if (!sl) return;
         const msg = wlEl('wlPhotoMsg');
