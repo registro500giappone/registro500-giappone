@@ -870,7 +870,7 @@
         submitBtn.disabled = false; submitBtn.textContent = "新しく登録する";
         document.getElementById('DocumentID').value = ""; carForm.reset();
         document.querySelectorAll('.preview-img').forEach(img => img.style.display = 'none');
-        photoConfirm.shown = false; refreshMultiPick();
+        photoConfirm.shown = false; photoConfirm.declined = false; refreshMultiPick();
       };
 
       async function loadSpecificCar(docId) {
@@ -1183,7 +1183,7 @@
         wlEl('welcomePanel').style.display = 'block';
         wlEl('wlPhotoPick').hidden = false; wlEl('wlPhotoDone').hidden = true;
         renderWlSlots(); refreshMultiPick();
-        if (WL_SLOTS.every(sl => welcome.added[sl.col])) { wlSpecStart(); return; }
+        if (WL_SLOTS.every(sl => welcome.added[sl.col]) || photoConfirm.declined) { wlSpecStart(); return; }
         wlShow('wlStepPhoto');
       }
       // 愛車のページをシェア＝スマホは共有シート（URL だけ渡す＝相手にはその車のカードが届く）・無ければ URL をコピー。detail.html の carShortUrl と同じ形
@@ -1294,7 +1294,7 @@
       };
 
       // ───────── 保存の前に1回だけ：写真が1〜2枚のとき、7枚並んだ姿を見せる（2026-12-14 管理人 1A） ─────────
-      const photoConfirm = { shown: false, n: 0 };
+      const photoConfirm = { shown: false, n: 0, declined: false };
       function openPhotoConfirm(n) {
         photoConfirm.n = n;
         const grid = document.getElementById('pcGrid'); grid.innerHTML = '';
@@ -1318,6 +1318,7 @@
       document.getElementById('pcGo').onclick = () => {
         document.getElementById('photoConfirm').style.display = 'none';
         wlTrack('photo_confirm', { action: 'continue', count: photoConfirm.n });
+        photoConfirm.declined = true;   // 断った人に、登録直後の画面でまた写真を頼まない
         submitBtn.click();
       };
 
