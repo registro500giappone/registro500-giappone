@@ -1226,14 +1226,18 @@
     function mountPhotoPlus(car, carType) {
       const PHOTO_COLS = ['photo_front', 'photo_side', 'photo_rear', 'photo_engine', 'photo_interior', 'photo_steering_cluster'];
       const old = document.getElementById('ownerPhotoPlus'); if (old) old.remove();
-      if (!PHOTO_COLS.some(k => !car[k])) return;
+      // 段2（12-14 管理人 1A）：写真の枠か「立ち位置」の5項目か、ひとことのどれかが空なら出す＝押すと登録直後と同じ一問ずつ（edit の open=fill）。⛔空きの数は出さない
+      const SPEC_COLS = ['engine_cc', 'ignition_type', 'steering', 'wheel', 'tire_type'];
+      const blank = v => v === null || v === undefined || String(v).trim() === '';
+      if (!PHOTO_COLS.some(k => !car[k]) && !SPEC_COLS.some(k => blank(car[k])) && !blank(car.highlights)) return;
+      if (car.is_sold) return;
       const gal = document.getElementById('gallerySection'); if (!gal) return;
-      const href = `/edit?doc=${encodeURIComponent(car.document_id)}&type=${encodeURIComponent(carType)}&open=photos`;
+      const href = `/edit?doc=${encodeURIComponent(car.document_id)}&type=${encodeURIComponent(carType)}&open=fill`;
       const box = document.createElement('div');
       box.id = 'ownerPhotoPlus';
       box.style.cssText = 'text-align:center;margin:0.5rem 0 1rem;';
-      box.innerHTML = `<a href="${esc(href)}" style="display:inline-block;text-decoration:none;padding:0.55rem 1.1rem;border:1px dashed var(--rg-accent);border-radius:8px;color:var(--rg-accent);font-size:0.9rem;font-weight:600;">＋ 写真を足す</a>`;
-      box.querySelector('a').addEventListener('click', () => { if (typeof gtag === 'function') gtag('event', 'owner_plus_click', { what: 'photo' }); });
+      box.innerHTML = `<a href="${esc(href)}" style="display:inline-block;text-decoration:none;padding:0.55rem 1.1rem;border:1px dashed var(--rg-accent);border-radius:8px;color:var(--rg-accent);font-size:0.9rem;font-weight:600;">＋ 写真・仕様を足す</a>`;
+      box.querySelector('a').addEventListener('click', () => { if (typeof gtag === 'function') gtag('event', 'owner_plus_click', { what: 'fill' }); });
       gal.insertAdjacentElement('afterend', box);
     }
 
@@ -1252,7 +1256,7 @@
           ['episode', '📖', 'ストーリー', '入手のいきさつや思い出を、日付つきで愛車の歩みに残せます。', `/episode-edit?car=${id}`],
           ['equipment', '🧰', '車載手帳', '積んでいる工具や予備品を一覧にして残せます。', '/equipment-edit'] ] },
         { head: '見せる', items: [
-          ['photo', '📷', '写真を足す', '正面・横・エンジンルームなど、枠ごとに写真を足せます。', `/edit?doc=${id}&type=${ty}&open=photos`],
+          ['photo', '📷', '写真・仕様を足す', '写真の枠や仕様を、一つずつ足せます。', `/edit?doc=${id}&type=${ty}&open=fill`],
           ['highlights', '✏️', 'この1台のこと', 'こだわりや手を入れた所を、自分の言葉で書けます。', `/edit?doc=${id}&type=${ty}`],
           ['articles', '📝', 'ブログ・SNSとつなぐ', '書いたブログや動画を、ほかのオーナーに紹介できます。', '/my-articles'],
           ['tools', '🔧', 'おすすめの工具・パーツ', '愛用している工具やパーツを、写真つきで紹介できます。', '/tools-edit'],

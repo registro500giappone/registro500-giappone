@@ -659,14 +659,14 @@
     <!-- 登録直後の画面（新規登録のときだけ・2026-12-11）。フォームの代わりに同じページで出す -->
     <section class="form-card" id="welcomePanel" aria-live="polite">
       <div class="wl-head">
-        <h2>登録できました</h2>
-        <p>登録番号：<strong id="wlDocId"></strong></p>
+        <h2 id="wlHeadTitle">登録できました</h2>
+        <p id="wlHeadNo">登録番号：<strong id="wlDocId"></strong></p>
         <p><a id="wlCarLink" href="#">愛車のページを見る →</a></p>
       </div>
       <div class="wl-step" id="wlStepPhoto" hidden>
-        <h3>写真を、もう1枚</h3>
+        <h3 id="wlPhotoTitle">写真を、もう1枚</h3>
         <div id="wlPhotoPick">
-          <p>正面・エンジン・内装など、撮ってあるものからどれか1枚。あとからいつでも足せます。</p>
+          <p id="wlPhotoLead">正面・エンジン・内装など、撮ってあるものからどれか1枚。あとからいつでも足せます。</p>
           <div class="wl-slots" id="wlSlots"></div>
           <p style="margin:0.6rem 0 0;"><button type="button" class="multi-pick" id="wlMultiPick">📷 何枚か、まとめて選ぶ</button></p>
           <p style="font-size:0.78rem;">ナンバープレートは自動では隠れません。公開して問題のない写真をお選びください。</p>
@@ -703,6 +703,7 @@
       <div class="wl-step" id="wlStepEnd" hidden>
         <p id="wlEndText" style="text-align:center;font-size:0.95rem;color:var(--rg-text);">あとから、愛車のページの「＋」やマイメニューの編集で書き足せます。</p>
         <div class="wl-actions"><a class="wl-primary" id="wlEndLink" href="#">愛車のページを見る</a></div>
+        <p id="wlEndEdit" hidden style="text-align:center;margin:0.8rem 0 0;"><a id="wlEndEditLink" href="#" style="font-size:0.88rem;color:var(--rg-accent);">ほかの項目も編集する</a></p>
       </div>
       <div class="wl-share" id="wlShare">
         <p>写真が載った愛車のページを、SNS や友だちに送れます。</p>
@@ -901,6 +902,11 @@
             document.getElementById('photoInstantNote').hidden = false;
             document.getElementById('reqNoteEnd').hidden = true;   // 「新しく登録する」の案内は新規登録だけ
             refreshMultiPick();
+            // 既存の車に、登録直後と同じ「写真をまとめて→一問ずつ→ひとこと」を出す（段2・2026-12-14 管理人 1A2A3A）
+            // 持ち主が車両ページの「＋ 写真・仕様を足す」等から自分で開いたときだけ。何も空いていなければふつうの編集フォームのまま
+            if (new URLSearchParams(location.search).get('open') === 'fill' && currentAuthUser && car.owner_user_id === currentAuthUser.id && !car.is_sold) {
+              if (showFill(car)) return;
+            }
             // 写真の7枠は折りたたまずに出ている（2026-12-14）＝?open=photos はその見出しへ送るだけ
             if (new URLSearchParams(location.search).get('open') === 'photos') {
               const ph = document.querySelector('.photo-head');
@@ -1172,9 +1178,10 @@
         { target: 'PhotoSteeringCluster', col: 'photo_steering_cluster', slot: 'steering', label: 'ハンドル周り' },
         { target: 'PhotoInterior', col: 'photo_interior', slot: 'interior', label: '内装' }
       ];
-      const welcome = { docId: null, pickMode: false, added: {} };
+      const welcome = { docId: null, pickMode: false, added: {}, mode: 'register', hlEmpty: true };
       const wlEl = id => document.getElementById(id);
-      const wlTrack = (name, params) => { if (typeof gtag === 'function') gtag('event', name, params); };
+      // 既存の車で開いたとき（open=fill）は where:'fill' を付けて、登録直後と分けて数える
+      const wlTrack = (name, params) => { if (typeof gtag === 'function') gtag('event', name, welcome.mode === 'fill' ? Object.assign({}, params, { where: 'fill' }) : params); };
       const wlShow = step => {
         ['wlStepPhoto', 'wlStepSpec', 'wlStepHl', 'wlStepEnd'].forEach(id => { wlEl(id).hidden = (id !== step); });
         wlEl('welcomePanel').scrollIntoView({ block: 'start' });
@@ -1183,6 +1190,7 @@
         const box = wlEl('wlSlots');
         box.innerHTML = '';
         WL_SLOTS.forEach(sl => {
+          if (welcome.mode === 'fill' && welcome.added[sl.col]) return;   // 既存の車では、空いている枠だけを並べる
           const b = document.createElement('button');
           b.type = 'button'; b.className = 'wl-slot' + (welcome.added[sl.col] ? ' done' : ''); b.textContent = sl.label;
           b.disabled = !!welcome.added[sl.col];
@@ -1203,6 +1211,25 @@
         renderWlSlots(); refreshMultiPick();
         if (WL_SLOTS.every(sl => welcome.added[sl.col]) || photoConfirm.declined) { wlSpecStart(); return; }
         wlShow('wlStepPhoto');
+      }
+      // 段2：既存の車（open=fill）。空いているものが無ければ false を返し、ふつうの編集フォームのまま
+      function showFill(car) {
+        const photoEmpty = WL_SLOTS.some(sl => !car[sl.col]);
+        const specEmpty = WL_QS.some(q => car[q.col] === null || car[q.col] === undefined || String(car[q.col]).trim() === '');
+        const hlEmpty = !String(car.highlights || '').trim();
+        if (!photoEmpty && !specEmpty && !hlEmpty) return false;
+        welcome.mode = 'fill'; welcome.hlEmpty = hlEmpty;
+        wlEl('wlHeadTitle').textContent = 'この1台に、写真と仕様を足す';
+        wlEl('wlHeadNo').hidden = true;
+        wlEl('wlShare').hidden = true;
+        wlEl('wlPhotoTitle').textContent = '写真を足す';
+        wlEl('wlPhotoLead').textContent = '撮ってあるものから。何枚かまとめて選ぶこともできます。';
+        wlEl('wlEndEdit').hidden = false;
+        // 一問ずつで保存した値は手元のフォームに入っていない＝フォームはページを読み直して開く（古い値で上書きしないため）
+        wlEl('wlEndEditLink').href = `/edit?doc=${encodeURIComponent(car.document_id)}&type=${encodeURIComponent(car.car_type || '500')}`;
+        wlTrack('welcome_step', { step: 'open', action: 'view' });
+        showWelcome(car.document_id);
+        return true;
       }
       // 愛車のページをシェア＝スマホは共有シート（URL だけ渡す＝相手にはその車のカードが届く）・無ければ URL をコピー。detail.html の carShortUrl と同じ形
       let wlShareTimer;
@@ -1258,12 +1285,12 @@
       }
       function wlSpecStart() {
         wlSpec.list = WL_QS.filter(q => !formVal(q.name)); wlSpec.i = 0;
-        if (!wlSpec.list.length) { wlShow('wlStepHl'); return; }
+        if (!wlSpec.list.length) { wlAfterSpec(); return; }
         wlShow('wlStepSpec'); wlSpecRender();
       }
       function wlSpecRender() {
         const q = wlSpec.list[wlSpec.i];
-        if (!q) { wlShow('wlStepHl'); return; }
+        if (!q) { wlAfterSpec(); return; }
         const ct = document.getElementById('CarType').value;
         wlEl('wlQCount').textContent = `${wlSpec.i + 1} / ${wlSpec.list.length}　押すだけで保存されます`;
         wlEl('wlQTitle').textContent = q.q;
@@ -1278,6 +1305,11 @@
           b.onclick = () => { wlEl('wlQOther').hidden = false; wlEl('wlQOtherInput').focus(); }; box.appendChild(b);
         }
         wlEl('wlQOther').hidden = true; wlEl('wlQOtherInput').value = ''; wlEl('wlQUnit').textContent = q.unit || '';
+      }
+      // 一問ずつのあと＝ひとこと。既存の車で、もう書いてあれば聞かずにおわりへ
+      function wlAfterSpec() {
+        if (welcome.mode === 'fill' && !welcome.hlEmpty) { wlEl('wlEndText').textContent = 'ありがとうございます。愛車のページに反映されています。'; wlShow('wlStepEnd'); return; }
+        wlShow('wlStepHl');
       }
       async function wlSpecSave(q, v) {
         const msg = wlEl('wlQMsg');

@@ -34,7 +34,7 @@ PREVIEW_DIR = "ask-preview"   # --preview <フォルダ> で変えられる
 
 
 def edit_url(doc):
-    return f"{SITE}/edit?doc={doc}&open=photos"
+    return f"{SITE}/edit?doc={doc}&open=fill"   # 段2（12-14 管理人 2A）：写真の段から始まる一問ずつの画面へ
 
 
 def build_body(name, cars):
