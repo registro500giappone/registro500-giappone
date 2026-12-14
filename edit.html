@@ -986,7 +986,9 @@
       // 入れられるのは空いている枠だけ（載っている写真を黙って差し替えない）。枠の名前と中身がずれないよう、枠は写真ごとに本人が選ぶ。
       const multi = { files: [], i: 0, used: {}, where: '' };
       // ⚠️試しモード（プレビューでの実機確認用・本番に出す前に外す）：?multitest=1 で、埋まっている枠も空きとして扱い、上げず保存もしない
-      const MULTI_TEST = /[?&]multitest=1\b/.test(location.search);
+      // 車が1台の人は /edit→車両ページ→編集 と移って URL の印が落ちるので、同じタブのあいだは覚えておく
+      try { if (/[?&]multitest=1\b/.test(location.search)) sessionStorage.setItem('rg_multitest', '1'); } catch (e) {}
+      const MULTI_TEST = (() => { try { return sessionStorage.getItem('rg_multitest') === '1'; } catch (e) { return false; } })();
       const multiInput = document.getElementById('multiFileInput');
       function multiFreeSlots() {
         return WL_SLOTS.filter(sl => {
