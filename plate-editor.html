@@ -1092,6 +1092,8 @@ resize();
 const PE = window.PE = {
   cb:null, ready:false,
   async open(blob, cb){ PE.cb=cb||{}; addCalls=0; loadImage(await createImageBitmap(blob,{imageOrientation:'from-image'})); },
+  // 端末の「戻る」（左端からのスワイプなど）＝ページを離れず、仕上がりを見ている間なら合わせ直しへ戻るだけ（12-15 実機で入口まで戻った）
+  back(){ if(st.clean){ st.clean=false; draw(); } },
   stats(){
     return plates.map(P=>{
       const Wp=(dist(P.q[0],P.q[1])+dist(P.q[3],P.q[2]))/2||1;
