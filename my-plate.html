@@ -251,9 +251,9 @@
       const ref = firebase.storage().ref().child(`images/${currentUser.id}/${Date.now()}_${slot.target}.jpg`);
       await ref.put(result);
       const url = await ref.getDownloadURL();
-      const now = new Date().toISOString();
+      // ナンバーを隠しただけの差し替え＝更新の知らせ（トップの印・履歴・朝の便・レポート）には載せない（2026-12-15 管理人 3A）
       const { error } = await supabaseClient.from('cars')
-        .update({ [slot.col]: url, last_update_fields: slot.col, last_update_date: now, updated_at: now })
+        .update({ [slot.col]: url })
         .eq('document_id', car.id);
       if (error) throw error;
       car.row[slot.col] = url;
