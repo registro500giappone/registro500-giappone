@@ -31,6 +31,7 @@
   </script>
   <script src="config.js"></script>
   <script src="/rg-login.js"></script>
+  <script src="/plate-open.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0" integrity="sha384-NFPmVbJvc91cC9zbheWJA+qZKj0Kod2IEMvGnxVKB5A7wLgRNA6Aobu8neZmQ19J" crossorigin="anonymous"></script>
   <script>const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);</script>
   <style>
@@ -78,7 +79,6 @@
     .btn-big { padding: 16px; font-size: 1.05rem; }
     .privacy { font-size: .76rem; color: var(--text-sub); text-align: center; margin: 10px 0 0; }
     .tip { font-size: .78rem; color: var(--text-sub); text-align: center; margin: 4px 8px 0; line-height: 1.6; }
-    #editor { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 1000; background: #1b1d1f; }
   </style>
 </head>
 <body>
@@ -145,36 +145,8 @@
   let result = null;   // 仕上がりの Blob
   const track = (n, p) => { try { gtag('event', n, p || {}); } catch (e) {} };
 
-  // ── 隠す画面（plate-editor.html）を全画面で開く ──
-  // 端末の「戻る」（左端からのスワイプ・戻るボタン）で入口まで戻らないように、開いている間は履歴を1つ積む。
-  // 戻るが来たら積み直し、隠す画面の中で1段だけ戻す（仕上がり→合わせ直し）。閉じるときは自分で積んだ分を消す。
-  let editorFr = null, closingEditor = false;
-  window.addEventListener('popstate', () => {
-    if (closingEditor) { closingEditor = false; return; }
-    if (!editorFr) return;
-    history.pushState({ plateEditor: 1 }, '');
-    try { editorFr.contentWindow.PE.back(); } catch (e) {}
-  });
-  function openEditor(blob) {
-    const fr = document.createElement('iframe');
-    fr.id = 'editor'; fr.title = 'ナンバーを隠す';
-    window.PE_ready = () => {
-      fr.contentWindow.PE.open(blob, {
-        done: (b) => { close(); showDone(b); },
-        cancel: () => { close(); }
-      });
-    };
-    const close = () => {
-      window.PE_ready = null; fr.remove(); editorFr = null; document.body.style.overflow = '';
-      if (history.state && history.state.plateEditor) { closingEditor = true; history.back(); }
-    };
-    document.body.appendChild(fr);
-    fr.contentWindow.location.replace('/plate-editor');   // 隠す画面を開いても履歴を増やさない
-    editorFr = fr;
-    history.pushState({ plateEditor: 1 }, '');
-    document.body.style.overflow = 'hidden';
-  }
-
+  // ── 隠す画面は plate-open.js（編集画面と共用）で全画面に開く ──
+  const openEditor = blob => RG.plateOpen(blob, { done: b => showDone(b) });
 
   // ── 写真を選ぶ ──
   $('pickDevice').onclick = () => $('fileInput').click();
