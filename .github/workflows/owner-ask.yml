@@ -1,4 +1,6 @@
 name: 写真のお願いメール
+# 試運転（dry_run）の回は名前に [dry] を付ける＝下の guard が「済」と数えないため（2026-12-15）
+run-name: ${{ inputs.dry_run && format('{0} [dry]', github.workflow) || github.workflow }}
 
 # 写真が1枚だけの車の持ち主へ、一度きりのお願いを送る（py/send_ask.py）。
 # スイッチ ASK_ON が False の間は、動かしても何も送らない。
@@ -25,7 +27,7 @@ concurrency:
 
 jobs:
   # 二重に動かさない止め具（cron-dispatch 2026-12-14）：Cloudflare の Worker が workflow_dispatch で押した回が
-  # 直近 20時間 にあれば、GitHub の定時（schedule・遅れて届く保険）はここで止める。手で押した回も「済」と数える。
+  # 直近 20時間 にあれば、GitHub の定時（schedule・遅れて届く保険）はここで止める。手で押した回も「済」と数える（試運転＝[dry] の回は数えない）。
   guard:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -41,7 +43,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cutoff=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          n=$(gh run list --repo "${{ github.repository }}" --workflow owner-ask.yml --event workflow_dispatch --limit 30 --json createdAt --jq "[.[] | select(.createdAt > \"$cutoff\")] | length" || echo 0)
+          n=$(gh run list --repo "${{ github.repository }}" --workflow owner-ask.yml --event workflow_dispatch --limit 30 --json createdAt,displayTitle --jq "[.[] | select(.createdAt > \"$cutoff\") | select(.displayTitle | endswith(\"[dry]\") | not)] | length" || echo 0)
           echo "直近 20時間 の dispatch 実行: ${n:-0} 件"
           if [ "${n:-0}" -gt 0 ]; then echo "skip=true" >> "$GITHUB_OUTPUT"; fi
 
