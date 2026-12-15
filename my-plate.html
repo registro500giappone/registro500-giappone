@@ -68,6 +68,16 @@
     .msg.err { color: var(--danger); }
     .msg.ok { color: var(--accent); font-weight: 700; }
     .note { font-size: .78rem; color: var(--text-sub); margin: 8px 0 0; line-height: 1.6; }
+    .hero { padding: 18px 16px 16px; }
+    .ba { display: block; width: 100%; max-width: 340px; margin: 2px auto 14px; color: var(--text-main); }
+    .steps { list-style: none; counter-reset: st; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+    .steps li { counter-increment: st; position: relative; padding-left: 38px; min-height: 28px; display: flex; flex-direction: column; justify-content: center; }
+    .steps li::before { content: counter(st); position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: .85rem; display: flex; align-items: center; justify-content: center; }
+    .steps b { font-size: .95rem; }
+    .steps span { font-size: .78rem; color: var(--text-sub); }
+    .btn-big { padding: 16px; font-size: 1.05rem; }
+    .privacy { font-size: .76rem; color: var(--text-sub); text-align: center; margin: 10px 0 0; }
+    .tip { font-size: .78rem; color: var(--text-sub); text-align: center; margin: 4px 8px 0; line-height: 1.6; }
     #editor { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 1000; background: #1b1d1f; }
   </style>
 </head>
@@ -75,7 +85,7 @@
 <div class="page">
   <a href="/" class="back-link">&larr; トップに戻る</a>
   <h1>ナンバー隠し</h1>
-  <p class="lead">写真のナンバーをタップすると、縁を探して合わせます。地色で塗るか、REGISTRO・FIAT・ABARTH の板を貼って隠せます。写真はこの端末の中だけで直し、どこへも送りません。</p>
+  <p class="lead">愛車の写真のナンバーを、板を貼るように自然に隠せます。</p>
 
   <div id="stateLoading" class="lead">確認中…</div>
 
@@ -87,12 +97,33 @@
   </div>
 
   <div id="statePick" class="hidden">
-    <div class="card">
-      <h2>端末の写真から</h2>
-      <button type="button" class="btn-main" id="pickDevice">写真を選ぶ</button>
+    <div class="card hero">
+      <svg class="ba" viewBox="0 0 320 96" role="img" aria-label="ナンバーの上に REGISTRO の板を貼った見本">
+        <g>
+          <rect x="6" y="20" width="118" height="58" rx="8" fill="#fff" stroke="#1f3550" stroke-width="3"/>
+          <circle cx="20" cy="32" r="3" fill="#1f3550"/><circle cx="110" cy="32" r="3" fill="#1f3550"/>
+          <rect x="38" y="28" width="54" height="8" rx="3" fill="#1f3550"/>
+          <rect x="22" y="44" width="18" height="26" rx="4" fill="#1f3550"/><rect x="46" y="44" width="18" height="26" rx="4" fill="#1f3550"/>
+          <rect x="70" y="54" width="6" height="5" rx="2" fill="#1f3550"/>
+          <rect x="82" y="44" width="18" height="26" rx="4" fill="#1f3550"/><rect x="104" y="44" width="12" height="26" rx="4" fill="#1f3550"/>
+        </g>
+        <path d="M146 49h22m-8-8 8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/>
+        <g>
+          <rect x="196" y="20" width="118" height="58" rx="8" fill="#f4ead8" stroke="#1f3550" stroke-width="3"/>
+          <circle cx="210" cy="32" r="3" fill="#1f3550"/><circle cx="300" cy="32" r="3" fill="#1f3550"/>
+          <text x="255" y="58" text-anchor="middle" font-family="Georgia,serif" font-size="18" font-weight="700" fill="#1f3550" textLength="92" lengthAdjust="spacingAndGlyphs">REGISTRO</text>
+        </g>
+      </svg>
+      <ol class="steps">
+        <li><b>写真を選ぶ</b></li>
+        <li><b>ナンバーをタップ</b><span>縁を探して自動で合わせます</span></li>
+        <li><b>隠し方を選んで保存</b><span>地色・REGISTRO・FIAT・ABARTH</span></li>
+      </ol>
+      <button type="button" class="btn-main btn-big" id="pickDevice">写真を選んで始める</button>
       <input type="file" accept="image/*" id="fileInput" class="hidden">
-      <p class="note">写真はこの端末の中だけで処理し、サーバーへは送りません。仕上がりは端末に保存できます。</p>
+      <p class="privacy">🔒 写真はこの端末の中だけで処理し、サーバーへは送りません。</p>
     </div>
+    <p class="tip hidden" id="homeTip">ホーム画面に置くと、アプリのようにすぐ開けます（共有ボタン →「ホーム画面に追加」）。</p>
   </div>
 
   <div id="stateDone" class="card hidden">
@@ -180,6 +211,8 @@
     started = true;
     $('stateLogin').classList.add('hidden');
     $('statePick').classList.remove('hidden');
+    const standalone = window.navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    if (!standalone && /iPhone|iPad/i.test(navigator.userAgent)) $('homeTip').classList.remove('hidden');
   }
   supabaseClient.auth.getSession().then(({ data }) => handleAuth(data && data.session)).catch(err => { console.error(err); handleAuth(null); });
   supabaseClient.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT' || ev === 'SIGNED_IN') handleAuth(session); });
