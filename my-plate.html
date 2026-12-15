@@ -130,7 +130,7 @@
     <h2>仕上がり</h2>
     <img id="resImg" alt="ナンバーを隠した写真">
     <div class="stack" style="margin-top:12px">
-      <button type="button" class="btn-main" id="saveDevice">端末に保存</button>
+      <button type="button" class="btn-main" id="saveDevice">保存・SNSへ送る</button>
       <button type="button" class="btn-sub" id="again">別の写真を隠す</button>
     </div>
     <p class="msg" id="doneMsg" role="status"></p>
@@ -201,6 +201,8 @@
     result = null; $('stateDone').classList.add('hidden'); $('statePick').classList.remove('hidden');
     $('fileInput').click();
   };
+  // 共有シートの無い端末（PC など）では、押すとファイルに書き出すだけ＝名前も「端末に保存」にする
+  try { if (!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'], { type: 'image/jpeg' })], 'a.jpg', { type: 'image/jpeg' })] }))) $('saveDevice').textContent = '端末に保存'; } catch (e) { $('saveDevice').textContent = '端末に保存'; }
   $('saveDevice').onclick = async () => {
     if (!result) return;
     const file = new File([result], 'number_hidden.jpg', { type: 'image/jpeg' });
