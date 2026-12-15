@@ -898,6 +898,7 @@ function quadOf(m,w,h,x0,y0){
 const GAIN=1/3;
 view.addEventListener('pointerdown',e=>{
   if(!orig) return;
+  if(stage.clientWidth!==cssW||stage.clientHeight!==cssH) resize();   // 押す前に大きさを確かめる（見張りの取りこぼし対策）
   // 最初の指（isPrimary）＝ほかに触れている指は無い。離した知らせを取りこぼして残った指を捨てる（残ると1本指が2本指扱いになり、丸が選べなくなる）
   if(e.isPrimary){ ptrs.clear(); pinch=null; drag=null; }
   try{ view.setPointerCapture(e.pointerId); }catch(_){}
@@ -1083,6 +1084,10 @@ window.__exportCrop=(pad=1.3)=>{ const xs=quad.map(p=>p.x),ys=quad.map(p=>p.y);
   return c.toDataURL('image/png'); };
 
 window.addEventListener('resize',()=>{ resize(); });
+// iPhone の Safari は、下の道具帯が出入りして画面の高さが変わっても、枠の中（iframe）へ resize を知らせないことがある
+// ＝描いた丸と、指で押した位置の計算が縦にずれる（12-15 実機：丸の明らかに下を押さないと選べなかった）。高さの変化を直接見張る
+if(window.ResizeObserver) new ResizeObserver(()=>{ if(stage.clientWidth!==cssW||stage.clientHeight!==cssH) resize(); }).observe(stage);
+if(window.visualViewport) visualViewport.addEventListener('resize',()=>{ if(stage.clientWidth!==cssW||stage.clientHeight!==cssH) resize(); });
 resize();
 
 /* ---------- 呼んだ画面とのやり取り ----------
