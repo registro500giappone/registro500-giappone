@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>ナンバー隠し | Registro500 Giappone</title>
+  <meta name="description" content="写真のナンバーを、写真になじむ板で隠せます（登録オーナー向け）。">
+  <link rel="canonical" href="https://www.registro500.com/my-plate">
+  <meta property="og:title" content="ナンバー隠し">
+  <meta property="og:description" content="写真のナンバーを、写真になじむ板で隠せます（登録オーナー向け）。">
+  <meta property="og:url" content="https://www.registro500.com/my-plate">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/favicon.ico">
+  <!-- ホーム画面に置いたとき、この画面だけ専用の絵と短い名前に（給油記録と同じ形） -->
+  <link rel="apple-touch-icon" sizes="180x180" href="/icon-plate-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-plate-192.png">
+  <meta name="apple-mobile-web-app-title" content="ナンバー隠し">
+  <meta name="application-name" content="ナンバー隠し">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Registro500 Giappone">
+  <meta property="og:image" content="https://www.registro500.com/og/garage-ja.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-27SHHC4JYH"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-27SHHC4JYH');
+  </script>
+  <script src="config.js"></script>
+  <script src="/rg-login.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0" integrity="sha384-NFPmVbJvc91cC9zbheWJA+qZKj0Kod2IEMvGnxVKB5A7wLgRNA6Aobu8neZmQ19J" crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js" integrity="sha384-HLJUgAQ2oo6rdMC4QW+Oz2qQfPOtu/lzncKG4sZiq8+2W9uOa3K0b3UGpckKqv7H" crossorigin="anonymous"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js" integrity="sha384-oFrOL1TiREYNET0lsYF3LjQuyi2gL7vhjH1X8vFr+umcmzAdPELopeSgbcrv4uRm" crossorigin="anonymous"></script>
+  <script>const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);</script>
+  <style>
+    :root {
+      --bg-main: #f5f0e6; --card-bg: #fffefb; --border-soft: #d6c9b0;
+      --shadow-soft: 0 2px 8px rgba(70,58,40,.10); --text-main: #2e2a24; --text-sub: #7a705f;
+      --accent: #1f5c3d; --accent-soft: #e7efe7; --danger: #a33a2a;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-main: #1a1714; --card-bg: #2b2721; --border-soft: #403a30;
+        --shadow-soft: 0 2px 10px rgba(0,0,0,.35); --text-main: #ece6d9; --text-sub: #a89e8c;
+        --accent: #7fb894; --accent-soft: #24382c; --danger: #e08a7a;
+      }
+    }
+    * { box-sizing: border-box; }
+    html { font-size: 16px; max-width: 100%; overflow-x: hidden; }
+    body { font-family: var(--font-sans); margin: 0; padding: 12px 16px 40px; background: var(--bg-main); color: var(--text-main); line-height: 1.6; }
+    .page { max-width: 640px; margin: 0 auto; }
+    .back-link { display: inline-block; font-size: .82rem; color: var(--text-sub); text-decoration: none; margin-bottom: 4px; }
+    h1 { font-size: 1.2rem; margin: 0 0 8px; }
+    .lead { font-size: .88rem; color: var(--text-sub); margin: 0 0 12px; line-height: 1.7; }
+    .hidden { display: none !important; }
+    .card { background: var(--card-bg); border: 1px solid var(--border-soft); border-radius: 12px; padding: 14px; margin-bottom: 14px; box-shadow: var(--shadow-soft); }
+    .card h2 { font-size: 1rem; margin: 0 0 10px; }
+    .center { text-align: center; }
+    .btn-main { display: block; width: 100%; text-align: center; background: var(--accent); color: #fff; border: 0; border-radius: 10px; padding: 13px; font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; text-decoration: none; }
+    @media (prefers-color-scheme: dark) { .btn-main { color: #10261a; } }
+    .btn-sub { display: block; width: 100%; text-align: center; background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 10px; padding: 12px; font: inherit; font-size: 1rem; cursor: pointer; }
+    .btn-main:disabled, .btn-sub:disabled { opacity: .5; cursor: default; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .ph { position: relative; padding: 0; border: 1px solid var(--border-soft); border-radius: 8px; overflow: hidden; background: #0001; cursor: pointer; aspect-ratio: 1; }
+    .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ph span { position: absolute; left: 0; right: 0; bottom: 0; font-size: .72rem; background: #000a; color: #fff; padding: 2px 4px; }
+    .car-name { font-weight: 700; font-size: .9rem; margin: 10px 0 6px; }
+    .car-name:first-child { margin-top: 0; }
+    .stack { display: flex; flex-direction: column; gap: 10px; }
+    #resImg { width: 100%; border-radius: 10px; display: block; }
+    .msg { font-size: .88rem; margin: 8px 0 0; }
+    .msg.err { color: var(--danger); }
+    .msg.ok { color: var(--accent); font-weight: 700; }
+    .note { font-size: .78rem; color: var(--text-sub); margin: 8px 0 0; line-height: 1.6; }
+    #editor { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 1000; background: #1b1d1f; }
+    .confirm { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--accent-soft); }
+    .confirm p { margin: 0 0 8px; font-size: .9rem; }
+    .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  </style>
+</head>
+<body>
+<div class="page">
+  <a href="/" class="back-link">&larr; トップに戻る</a>
+  <h1>ナンバー隠し</h1>
+  <p class="lead">写真のナンバーをタップすると、縁を探して合わせます。地色で塗るか、REGISTRO・FIAT・ABARTH の板を貼って隠せます。写真はこの端末の中だけで直し、どこへも送りません。</p>
+
+  <div id="stateLoading" class="lead">確認中…</div>
+
+  <div id="stateLogin" class="card center hidden">
+    <p><strong>ナンバー隠しは、登録オーナーの道具です。</strong></p>
+    <p class="lead">ログインしてからお使いください。</p>
+    <div id="rgLogin"></div>
+    <p class="note">まだ登録していない方は <a href="/edit">愛車を登録する（数分で登録）</a></p>
+  </div>
+
+  <div id="statePick" class="hidden">
+    <div class="card">
+      <h2>端末の写真から</h2>
+      <button type="button" class="btn-main" id="pickDevice">写真を選ぶ</button>
+      <input type="file" accept="image/*" id="fileInput" class="hidden">
+      <p class="note">仕上がりは端末に保存できます。愛車のページに新しく載せるときは「写真・仕様を編集」から。</p>
+    </div>
+    <div class="card" id="carPhotosCard">
+      <h2>愛車のページに載っている写真から</h2>
+      <div id="carPhotos"></div>
+      <p class="note">隠したあと、同じ枠の写真と差し替えられます。</p>
+    </div>
+  </div>
+
+  <div id="stateDone" class="card hidden">
+    <h2>仕上がり</h2>
+    <img id="resImg" alt="ナンバーを隠した写真">
+    <div class="stack" style="margin-top:12px">
+      <button type="button" class="btn-main" id="putCar">愛車のページに載せる</button>
+      <div class="confirm hidden" id="putConfirm">
+        <p id="putText"></p>
+        <div class="row2">
+          <button type="button" class="btn-main" id="putYes">差し替える</button>
+          <button type="button" class="btn-sub" id="putNo">やめる</button>
+        </div>
+      </div>
+      <button type="button" class="btn-sub" id="saveDevice">端末に保存</button>
+      <button type="button" class="btn-sub" id="again">別の写真を隠す</button>
+    </div>
+    <p class="msg" id="doneMsg" role="status"></p>
+    <p class="note hidden" id="holdNote">画像を長押しすると保存できます。</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const SLOTS = [
+    { col: 'photo_main', target: 'PhotoMain', label: 'メイン' },
+    { col: 'photo_front', target: 'PhotoFront', label: '正面' },
+    { col: 'photo_side', target: 'PhotoSide', label: '側面' },
+    { col: 'photo_rear', target: 'PhotoRear', label: '背面' },
+    { col: 'photo_engine', target: 'PhotoEngine', label: 'エンジン' },
+    { col: 'photo_steering_cluster', target: 'PhotoSteeringCluster', label: 'ハンドル周り' },
+    { col: 'photo_interior', target: 'PhotoInterior', label: '内装' }
+  ];
+  let currentUser = null, started = false, myCars = [];
+  let source = null;   // { kind:'device' } ／ { kind:'car', car, slot }
+  let result = null;   // 仕上がりの Blob
+  const track = (n, p) => { try { gtag('event', n, p || {}); } catch (e) {} };
+
+  // ── 隠す画面（plate-editor.html）を全画面で開く ──
+  function openEditor(blob) {
+    const fr = document.createElement('iframe');
+    fr.id = 'editor'; fr.title = 'ナンバーを隠す';
+    window.PE_ready = () => {
+      fr.contentWindow.PE.open(blob, {
+        done: (b) => { close(); showDone(b); },
+        cancel: () => { close(); }
+      });
+    };
+    const close = () => { window.PE_ready = null; fr.remove(); document.body.style.overflow = ''; };
+    fr.src = '/plate-editor';
+    document.body.appendChild(fr);
+    document.body.style.overflow = 'hidden';
+  }
+
+  // ── 写真を選ぶ ──
+  $('pickDevice').onclick = () => $('fileInput').click();
+  $('fileInput').onchange = e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    source = { kind: 'device' }; track('plate_open', { from: 'device' });
+    openEditor(f);
+  };
+  async function openCarPhoto(car, slot) {
+    source = { kind: 'car', car, slot }; track('plate_open', { from: 'car' });
+    try {
+      const r = await fetch(car.row[slot.col], { mode: 'cors' });
+      if (!r.ok) throw new Error(r.status);
+      openEditor(await r.blob());
+    } catch (err) {
+      console.error('[my-plate] load', err);
+      alertBox('写真を読み込めませんでした。時間をおいてもう一度お試しください。');
+    }
+  }
+  function alertBox(t) { const p = document.createElement('p'); p.className = 'msg err'; p.textContent = t; $('carPhotos').prepend(p); setTimeout(() => p.remove(), 6000); }
+
+  function renderCarPhotos() {
+    const box = $('carPhotos'); box.innerHTML = '';
+    let n = 0;
+    myCars.forEach(car => {
+      const slots = SLOTS.filter(s => car.row[s.col]);
+      if (!slots.length) return;
+      if (myCars.length > 1) { const h = document.createElement('p'); h.className = 'car-name'; h.textContent = car.label; box.appendChild(h); }
+      const g = document.createElement('div'); g.className = 'grid';
+      slots.forEach(s => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ph';
+        b.setAttribute('aria-label', s.label + 'の写真を隠す');
+        const im = document.createElement('img'); im.src = car.row[s.col]; im.alt = ''; im.loading = 'lazy';
+        const sp = document.createElement('span'); sp.textContent = s.label;
+        b.append(im, sp); b.onclick = () => openCarPhoto(car, s);
+        g.appendChild(b); n++;
+      });
+      box.appendChild(g);
+    });
+    $('carPhotosCard').classList.toggle('hidden', !n);
+  }
+
+  // ── 仕上がり ──
+  function showDone(b) {
+    result = b;
+    const url = URL.createObjectURL(b);
+    $('resImg').src = url;
+    $('doneMsg').textContent = ''; $('doneMsg').className = 'msg';
+    $('holdNote').classList.add('hidden');
+    $('putConfirm').classList.add('hidden');
+    $('putCar').classList.toggle('hidden', !(source && source.kind === 'car'));
+    $('putCar').disabled = false;
+    $('statePick').classList.add('hidden');
+    $('stateDone').classList.remove('hidden');
+    window.scrollTo(0, 0);
+  }
+  $('again').onclick = () => {
+    result = null; $('stateDone').classList.add('hidden'); $('statePick').classList.remove('hidden');
+  };
+  $('saveDevice').onclick = async () => {
+    if (!result) return;
+    const file = new File([result], 'number_hidden.jpg', { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); track('plate_save', { how: 'share' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    // 共有が使えないとき：PC はそのまま保存、スマホは画像の長押し
+    const a = document.createElement('a'); a.href = URL.createObjectURL(result); a.download = 'number_hidden.jpg';
+    document.body.appendChild(a); a.click(); a.remove();
+    $('holdNote').classList.remove('hidden');
+    track('plate_save', { how: 'download' });
+  };
+  $('putCar').onclick = () => {
+    if (!source || source.kind !== 'car') return;
+    $('putText').textContent = `「${source.car.label}」の${source.slot.label}の写真を、この写真に差し替えます。`;
+    $('putConfirm').classList.remove('hidden');
+  };
+  $('putNo').onclick = () => $('putConfirm').classList.add('hidden');
+  $('putYes').onclick = async () => {
+    if (!result || !source || source.kind !== 'car') return;
+    const { car, slot } = source;
+    $('putYes').disabled = true; $('putCar').disabled = true;
+    $('doneMsg').className = 'msg'; $('doneMsg').textContent = '載せています…';
+    try {
+      if (firebase.apps.length === 0) firebase.initializeApp(FIREBASE_CONFIG);
+      const ref = firebase.storage().ref().child(`images/${currentUser.id}/${Date.now()}_${slot.target}.jpg`);
+      await ref.put(result);
+      const url = await ref.getDownloadURL();
+      const now = new Date().toISOString();
+      const { error } = await supabaseClient.from('cars')
+        .update({ [slot.col]: url, last_update_fields: slot.col, last_update_date: now, updated_at: now })
+        .eq('document_id', car.id);
+      if (error) throw error;
+      car.row[slot.col] = url;
+      renderCarPhotos();
+      $('putConfirm').classList.add('hidden'); $('putCar').classList.add('hidden');
+      $('doneMsg').className = 'msg ok'; $('doneMsg').textContent = '愛車のページの写真を差し替えました。';
+      track('plate_put', { slot: slot.col });
+    } catch (err) {
+      console.error('[my-plate] put', err);
+      $('putCar').disabled = false;
+      $('doneMsg').className = 'msg err'; $('doneMsg').textContent = '載せられませんでした。時間をおいてもう一度お試しください。';
+    } finally { $('putYes').disabled = false; }
+  };
+
+  // ── 認証：ログインしている人だけ ──
+  async function handleAuth(session) {
+    currentUser = session && session.user ? session.user : null;
+    $('stateLoading').classList.add('hidden');
+    if (!currentUser) {
+      started = false;
+      $('statePick').classList.add('hidden'); $('stateDone').classList.add('hidden');
+      $('stateLogin').classList.remove('hidden');
+      return;
+    }
+    if (started) return;
+    started = true;
+    $('stateLogin').classList.add('hidden');
+    try {
+      const { data, error } = await supabaseClient.from('cars')
+        .select('document_id, handle_name, model_display_a, model_display_b, model_display_c, ' + SLOTS.map(s => s.col).join(', '))
+        .eq('owner_user_id', currentUser.id).order('document_id');
+      if (error) throw error;
+      myCars = (data || []).map(c => ({
+        id: c.document_id, row: c,
+        label: ((c.handle_name || '') + ' ' + (c.model_display_c || [c.model_display_a || '', c.model_display_b || ''].filter(Boolean).join(' '))).trim() || c.document_id
+      }));
+    } catch (err) {
+      console.error('[my-plate] cars', err);
+      myCars = [];
+    }
+    // ?car=<DOC番号> で開いたら、その車を先頭に
+    const want = new URLSearchParams(location.search).get('car');
+    if (want) myCars.sort((a, b) => (b.id === want) - (a.id === want));
+    renderCarPhotos();
+    $('statePick').classList.remove('hidden');
+  }
+  supabaseClient.auth.getSession().then(({ data }) => handleAuth(data && data.session)).catch(err => { console.error(err); handleAuth(null); });
+  supabaseClient.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT' || ev === 'SIGNED_IN') handleAuth(session); });
+  RG.login.mount('rgLogin', { sb: supabaseClient });
+})();
+</script>
+<!-- Cloudflare Web Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "60f959409b1e4eb29308eeb53615812a"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
