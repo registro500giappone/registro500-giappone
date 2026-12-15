@@ -1485,6 +1485,11 @@
             last_update_date: new Date().toISOString(), // ★ここを追加
             accept_inquiry: true, updated_at: new Date().toISOString()
           };
+          // 何も変えずに保存したときは、更新として記録しない（トップの印・履歴・朝の便に出さない）。
+          // ナンバー隠しの差し替えはその場で保存済み＝そのあと「変更を保存する」を押しても更新扱いにしない（2026-12-15 管理人 1A）
+          if (!isNew && originalData && !updatedFields.length) {
+            delete dbData.last_update_fields; delete dbData.last_update_date; delete dbData.updated_at;
+          }
           if (isNew) {
             dbData.owner_email = userEmail;
             dbData.owner_user_id = currentAuthUser.id;
