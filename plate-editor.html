@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="robots" content="noindex">
+<title>ナンバー隠し | Registro500 Giappone</title>
+<meta name="description" content="写真のナンバーを、写真になじむ板で隠す画面（登録オーナー向け）。">
+<link rel="canonical" href="https://www.registro500.com/plate-editor">
+<link rel="icon" href="/favicon.ico">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-27SHHC4JYH"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+  gtag('config', 'G-27SHHC4JYH');
+</script>
+<script src="config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0" integrity="sha384-NFPmVbJvc91cC9zbheWJA+qZKj0Kod2IEMvGnxVKB5A7wLgRNA6Aobu8neZmQ19J" crossorigin="anonymous"></script>
+<style>
+  *{box-sizing:border-box}
+  html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;margin:0;height:100%;background:#1b1d1f;color:#eee;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;font-size:14px}
+  body{display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+  #stage{position:relative;flex:1;min-height:0;touch-action:none}
+  #view{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  #loupe{position:absolute;top:8px;left:8px;width:150px;height:150px;border-radius:50%;border:2px solid #fff;box-shadow:0 2px 10px #000a;display:none;pointer-events:none}
+  #hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;pointer-events:none}
+  #hint span{background:#000b;padding:4px 10px;border-radius:12px}
+  #panel{padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:#26292c;display:flex;flex-direction:column;gap:8px}
+  .row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  button,.file{background:#3a3f44;color:#eee;border:0;border-radius:8px;padding:8px 11px;font-size:14px;cursor:pointer}
+  button.on{background:#d9a441;color:#222;font-weight:600}
+  .file input{display:none}
+  #swatch{width:26px;height:26px;border-radius:6px;border:2px solid #fff;display:inline-block}
+  label.rng{display:flex;align-items:center;gap:6px}
+  input[type=range]{width:110px}
+  .hidden{display:none!important}
+  button.primary{background:#d9a441;color:#222;font-weight:700;padding:10px 18px;font-size:15px}
+  button:disabled{opacity:.35}
+  .sp{flex:1}
+  .seg{display:flex;border-radius:9px;overflow:hidden;background:#3a3f44}
+  .seg button{flex:1;border-radius:0;padding:10px 4px;font-size:14px;background:transparent}
+  .seg button+button{border-left:1px solid #26292c}
+  .seg button.on{background:#d9a441;color:#222}
+  .cap{font-size:12px;opacity:.65;margin:0 2px -2px}
+  #start{display:flex;justify-content:center;padding:6px 0}
+  #start .file{background:#d9a441;color:#222;font-weight:700;font-size:17px;padding:14px 28px;border-radius:12px}
+  #topbar{position:absolute;top:8px;right:8px;display:flex;gap:6px}
+  #topbar .file{background:#000a;font-size:13px;padding:6px 10px}
+  #pick button{min-width:38px;padding:6px 10px;font-weight:700}
+/* 板の文字：OFL 書体をREGISTRO・FIAT・ABARTH の字だけに切り詰めて埋め込み */
+@font-face{font-family:'P_Barlow Condensed';src:url(data:font/ttf;base64,AAEAAAARAQAABAAQR0RFRgAaABMAABscAAAAIkdQT1Mlzyv4AAAbQAAAARJHU1VCuOa40gAAHFQAAAAqT1MvMlRaaMMAAAGYAAAAYGNtYXAAwwEGAAACKAAAAExjdnQgIY4RIgAAEWQAAACgZnBnbZ42FdIAAAJ0AAAOFWdhc3AAAAAQAAAbFAAAAAhnbHlm5JqzoAAAEiAAAAcYaGVhZCAuRrMAAAEcAAAANmhoZWEFrwEvAAABVAAAACRobXR4FAYB3wAAAfgAAAAwbG9jYQvFCe0AABIEAAAAGm1heHABUQ6bAAABeAAAACBuYW1lJE8+GwAAGTgAAAG8cG9zdP+4ADIAABr0AAAAIHByZXBuf5BGAAAQjAAAANYAAQAAAAFocspUSrpfDzz1AAcD6AAAAADYB/yXAAAAAOdFngoAC//4AboCxAAAAAcAAgAAAAAAAAABAAAD6P84AAAB3QALAA0BugABAAAAAAAAAAAAAAAAAAAADAABAAAADAA5AAMAAAAAAAIAIgBLAI0AAACSDhUAAAAAAAQBoQJYAAMAAAKKAlgAAABLAooCWAAAAV4AMgEyAAAAAAcGAAAAAAAAAAAAAQAAAAAAAAAAAAAAAFRSQlkAwABBAFQD6P84AAAEMwESAAAAAQAAAAAB/wK8AAAAIAADAX0AAAHIAAsBzgA2AbMANgGfADYBzgAqAd0ANgDgADYB0wAqAc0ANgGyACABxAAcAAAAAgAAAAMAAAAUAAMAAQAAABQABAA4AAAACgAIAAIAAgBCAEkATwBU//8AAABBAEUATwBS////wP++/7n/twABAAAAAAAAAAAAALAALCCwAFVYRVkgIEu4AA5RS7AGU1pYsDQbsChZYGYgilVYsAIlYbkIAAgAY2MjYhshIbAAWbAAQyNEsgABAENgQi2wASywIGBmLbACLCMhIyEtsAMsIGSzAxQVAEJDsBNDIGBgQrECFENCsSUDQ7ACQ1R4ILAMI7ACQ0NhZLAEUHiyAgICQ2BCsCFlHCGwAkNDsg4VAUIcILACQyNCshMBE0NgQiOwAFBYZVmyFgECQ2BCLbAELLADK7AVQ1gjISMhsBZDQyOwAFBYZVkbIGQgsMBQsAQmWrIoAQ1DRWNFsAZFWCGwAyVZUltYISMhG4pYILBQUFghsEBZGyCwOFBYIbA4WVkgsQENQ0VjRWFksChQWCGxAQ1DRWNFILAwUFghsDBZGyCwwFBYIGYgiophILAKUFhgGyCwIFBYIbAKYBsgsDZQWCGwNmAbYFlZWRuwAiWwDENjsABSWLAAS7AKUFghsAxDG0uwHlBYIbAeS2G4EABjsAxDY7gFAGJZWWRhWbABK1lZI7AAUFhlWVkgZLAWQyNCWS2wBSwgRSCwBCVhZCCwB0NQWLAHI0KwCCNCGyEhWbABYC2wBiwjISMhsAMrIGSxB2JCILAII0KwBkVYG7EBDUNFY7EBDUOwBWBFY7AFKiEgsAhDIIogirABK7EwBSWwBCZRWGBQG2FSWVgjWSFZILBAU1iwASsbIbBAWSOwAFBYZVktsAcssAlDK7IAAgBDYEItsAgssAkjQiMgsAAjQmGwAmJmsAFjsAFgsAcqLbAJLCAgRSCwDkNjuAQAYiCwAFBYsEBgWWawAWNgRLABYC2wCiyyCQ4AQ0VCKiGyAAEAQ2BCLbALLLAAQyNEsgABAENgQi2wDCwgIEUgsAErI7AAQ7AEJWAgRYojYSBkILAgUFghsAAbsDBQWLAgG7BAWVkjsABQWGVZsAMlI2FERLABYC2wDSwgIEUgsAErI7AAQ7AEJWAgRYojYSBksCRQWLAAG7BAWSOwAFBYZVmwAyUjYUREsAFgLbAOLCCwACNCsw0MAANFUFghGyMhWSohLbAPLLECAkWwZGFELbAQLLABYCAgsA9DSrAAUFggsA8jQlmwEENKsABSWCCwECNCWS2wESwgsBBiZrABYyC4BABjiiNhsBFDYCCKYCCwESNCIy2wEixLVFixBGREWSSwDWUjeC2wEyxLUVhLU1ixBGREWRshWSSwE2UjeC2wFCyxABJDVVixEhJDsAFhQrARK1mwAEOwAiVCsQ8CJUKxEAIlQrABFiMgsAMlUFixAQBDYLAEJUKKiiCKI2GwECohI7ABYSCKI2GwECohG7EBAENgsAIlQrACJWGwECohWbAPQ0ewEENHYLACYiCwAFBYsEBgWWawAWMgsA5DY7gEAGIgsABQWLBAYFlmsAFjYLEAABMjRLABQ7AAPrIBAQFDYEItsBUsALEAAkVUWLASI0IgRbAOI0KwDSOwBWBCILAUI0IgYLABYbcYGAEAEQATAEJCQopgILAUQ2CwFCNCsRQIK7CLKxsiWS2wFiyxABUrLbAXLLEBFSstsBgssQIVKy2wGSyxAxUrLbAaLLEEFSstsBsssQUVKy2wHCyxBhUrLbAdLLEHFSstsB4ssQgVKy2wHyyxCRUrLbArLCMgsBBiZrABY7AGYEtUWCMgLrABXRshIVktsCwsIyCwEGJmsAFjsBZgS1RYIyAusAFxGyEhWS2wLSwjILAQYmawAWOwJmBLVFgjIC6wAXIbISFZLbAgLACwDyuxAAJFVFiwEiNCIEWwDiNCsA0jsAVgQiBgsAFhtRgYAQARAEJCimCxFAgrsIsrGyJZLbAhLLEAICstsCIssQEgKy2wIyyxAiArLbAkLLEDICstsCUssQQgKy2wJiyxBSArLbAnLLEGICstsCgssQcgKy2wKSyxCCArLbAqLLEJICstsC4sIDywAWAtsC8sIGCwGGAgQyOwAWBDsAIlYbABYLAuKiEtsDAssC8rsC8qLbAxLCAgRyAgsA5DY7gEAGIgsABQWLBAYFlmsAFjYCNhOCMgilVYIEcgILAOQ2O4BABiILAAUFiwQGBZZrABY2AjYTgbIVktsDIsALEAAkVUWLEOBkVCsAEWsDEqsQUBFUVYMFkbIlktsDMsALAPK7EAAkVUWLEOBkVCsAEWsDEqsQUBFUVYMFkbIlktsDQsIDWwAWAtsDUsALEOBkVCsAFFY7gEAGIgsABQWLBAYFlmsAFjsAErsA5DY7gEAGIgsABQWLBAYFlmsAFjsAErsAAWtAAAAAAARD4jOLE0ARUqIS2wNiwgPCBHILAOQ2O4BABiILAAUFiwQGBZZrABY2CwAENhOC2wNywuFzwtsDgsIDwgRyCwDkNjuAQAYiCwAFBYsEBgWWawAWNgsABDYbABQ2M4LbA5LLECABYlIC4gR7AAI0KwAiVJiopHI0cjYSBYYhshWbABI0KyOAEBFRQqLbA6LLAAFrAXI0KwBCWwBCVHI0cjYbEMAEKwC0MrZYouIyAgPIo4LbA7LLAAFrAXI0KwBCWwBCUgLkcjRyNhILAGI0KxDABCsAtDKyCwYFBYILBAUVizBCAFIBuzBCYFGllCQiMgsApDIIojRyNHI2EjRmCwBkOwAmIgsABQWLBAYFlmsAFjYCCwASsgiophILAEQ2BkI7AFQ2FkUFiwBENhG7AFQ2BZsAMlsAJiILAAUFiwQGBZZrABY2EjICCwBCYjRmE4GyOwCkNGsAIlsApDRyNHI2FgILAGQ7ACYiCwAFBYsEBgWWawAWNgIyCwASsjsAZDYLABK7AFJWGwBSWwAmIgsABQWLBAYFlmsAFjsAQmYSCwBCVgZCOwAyVgZFBYIRsjIVkjICCwBCYjRmE4WS2wPCywABawFyNCICAgsAUmIC5HI0cjYSM8OC2wPSywABawFyNCILAKI0IgICBGI0ewASsjYTgtsD4ssAAWsBcjQrADJbACJUcjRyNhsABUWC4gPCMhG7ACJbACJUcjRyNhILAFJbAEJUcjRyNhsAYlsAUlSbACJWG5CAAIAGNjIyBYYhshWWO4BABiILAAUFiwQGBZZrABY2AjLiMgIDyKOCMhWS2wPyywABawFyNCILAKQyAuRyNHI2EgYLAgYGawAmIgsABQWLBAYFlmsAFjIyAgPIo4LbBALCMgLkawAiVGsBdDWFAbUllYIDxZLrEwARQrLbBBLCMgLkawAiVGsBdDWFIbUFlYIDxZLrEwARQrLbBCLCMgLkawAiVGsBdDWFAbUllYIDxZIyAuRrACJUawF0NYUhtQWVggPFkusTABFCstsEMssDorIyAuRrACJUawF0NYUBtSWVggPFkusTABFCstsEQssDsriiAgPLAGI0KKOCMgLkawAiVGsBdDWFAbUllYIDxZLrEwARQrsAZDLrAwKy2wRSywABawBCWwBCYgICBGI0dhsAwjQi5HI0cjYbALQysjIDwgLiM4sTABFCstsEYssQoEJUKwABawBCWwBCUgLkcjRyNhILAGI0KxDABCsAtDKyCwYFBYILBAUVizBCAFIBuzBCYFGllCQiMgR7AGQ7ACYiCwAFBYsEBgWWawAWNgILABKyCKimEgsARDYGQjsAVDYWRQWLAEQ2EbsAVDYFmwAyWwAmIgsABQWLBAYFlmsAFjYbACJUZhOCMgPCM4GyEgIEYjR7ABKyNhOCFZsTABFCstsEcssQA6Ky6xMAEUKy2wSCyxADsrISMgIDywBiNCIzixMAEUK7AGQy6wMCstsEkssAAVIEewACNCsgABARUUEy6wNiotsEossAAVIEewACNCsgABARUUEy6wNiotsEsssQABFBOwNyotsEwssDkqLbBNLLAAFkUjIC4gRoojYTixMAEUKy2wTiywCiNCsE0rLbBPLLIAAEYrLbBQLLIAAUYrLbBRLLIBAEYrLbBSLLIBAUYrLbBTLLIAAEcrLbBULLIAAUcrLbBVLLIBAEcrLbBWLLIBAUcrLbBXLLMAAABDKy2wWCyzAAEAQystsFksswEAAEMrLbBaLLMBAQBDKy2wWyyzAAABQystsFwsswABAUMrLbBdLLMBAAFDKy2wXiyzAQEBQystsF8ssgAARSstsGAssgABRSstsGEssgEARSstsGIssgEBRSstsGMssgAASCstsGQssgABSCstsGUssgEASCstsGYssgEBSCstsGcsswAAAEQrLbBoLLMAAQBEKy2waSyzAQAARCstsGosswEBAEQrLbBrLLMAAAFEKy2wbCyzAAEBRCstsG0sswEAAUQrLbBuLLMBAQFEKy2wbyyxADwrLrEwARQrLbBwLLEAPCuwQCstsHEssQA8K7BBKy2wciywABaxADwrsEIrLbBzLLEBPCuwQCstsHQssQE8K7BBKy2wdSywABaxATwrsEIrLbB2LLEAPSsusTABFCstsHcssQA9K7BAKy2weCyxAD0rsEErLbB5LLEAPSuwQistsHossQE9K7BAKy2weyyxAT0rsEErLbB8LLEBPSuwQistsH0ssQA+Ky6xMAEUKy2wfiyxAD4rsEArLbB/LLEAPiuwQSstsIAssQA+K7BCKy2wgSyxAT4rsEArLbCCLLEBPiuwQSstsIMssQE+K7BCKy2whCyxAD8rLrEwARQrLbCFLLEAPyuwQCstsIYssQA/K7BBKy2whyyxAD8rsEIrLbCILLEBPyuwQCstsIkssQE/K7BBKy2wiiyxAT8rsEIrLbCLLLILAANFUFiwBhuyBAIDRVgjIRshWVlCK7AIZbADJFB4sQUBFUVYMFktAAAAAEu4AMhSWLEBAY5ZsAG5CAAIAGNwsQAHQrYARTUAIQUAKrEAB0JADEoEOgguBiYEGAcFCiqxAAdCQAxOAkIGNAQqAh8FBQoqsQAMQr4SwA7AC8AJwAZAAAUACyqxABFCvgBAAEAAQABAAEAABQALKrkAAwAARLEkAYhRWLBAiFi5AAMAZESxKAGIUVi4CACIWLkAAwAARFkbsScBiFFYugiAAAEEQIhjVFi5AAMAAERZWVlZWUAMTAI8BjAEKAIaBQUOKrgB/4WwBI2xAgBEswVkBgBERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAYABgAGALEAAAB/////zgCxAAAAf////84AHQAdABkAGQCQQAAAkj/+QB0AHQAZABkAkECQQAAAAACQQJI//n/+QB0AHQAZABkArwAAAK8Af8AAP9DAsT/+ALTAgf/+P8yABgAGAAYABgDTQGpA00BqQAAAAAATQCyAQ0BXAHBAhUCPAJ9AuIDTQOMAAAAAgALAAABugK8ABgAIgAwQC0eAQQCFAEBAAJMAAQAAAEEAGgAAgI8TQUDAgEBPQFOAAAbGgAYABYzNBQGChkrICcnNCMjIhUHBiMjIjcTNjMzMhcTFRQjIyYzMzInAyYiBwMBRgETBpIGEwEMWw4DlAILagsClAtdrQZvBgE6AQQBOQtpBQVpCw0CpAsL/VwECdQFATwDA/7EAAMANgAAAbMCvAAVACIALwBDQEAHAQMBGBcCAgMQAQQCLCsCBQQETAACAAQFAgRpAAMDAV8AAQE8TQYBBQUAXwAAAD0ATiMjIy8jLiUkLjYhBwobKyQGIyMiJjURNDYzMzIWFRQHBhcWFhUAFRUUMzMyNjU0JiMjEjY1NCYjIyIVFRQzMwGza1awBQcHBZ5fbEkFAycs/vcFMykuLikzYi4uKDoFBTpkZAcFAqQFB2BcZywDAxlUOgGYBboFMi4wNP4NODM0OwXQBQABADYAAAGTArwAKwBCQD8rIwIABQYFAgEADQECARQTAgMCGwEEAwVMAAEAAgMBAmcAAAAFXwAFBTxNAAMDBF8ABAQ9BE4mJhUmFSEGChwrAAYjIyIVFRQzMzIWFRUUBiMjIhUVFDMzMhYVFRQGIyEiJjURNDYzITIWFRUBkwcF2AUFgAUHBwWABQXYBQcHBf67BQcHBQFFBQcCXwcFvQUHBU0FBwW+BQcFTAUHBwUCpAUHBwVMAAEANgAAAZICvAAkADhANSQcAgAEBgUCAQANAQIBFBMCAwIETAABAAIDAQJnAAAABF8ABAQ8TQADAz0DTiYlJhUhBQobKwAGIyMiFRUUMzMyFhUVFAYjIyIVERQGIyMiJjURNDYzITIWFRUBkgcF1wUFfwUHBwV/BQcFXAUHBwUBRAUHAl8HBb0FBwVNBQcF/uUFBwcFAqQFBwcFTAAAAQAq//gBpALEADIARkBDCgEBAicBBAUgAQMEA0wAAQIFAgEFgAAFAAQDBQRnAAICAGEAAABCTQADAwZhBwEGBkMGTgAAADIAMSYVJSYlJQgKHCsWJjURNDYzMhYVFRQGIyMiJjU1NCYjIgYVERQWMzI2NTU0IyMiJjU1NDYzMzIWFRUUBiORZ2dVVWkHBVwFBykhISgoISEpBT0FBwcFqgUHaVUIY1IBYlJjY1MnBQcHBSkkLCwk/pwkLCwkYAUHBUkFBwcFuVJjAAEANgAAAacCvAArADFALisqJR0EBQAVFA8HBAECAkwABQACAQUCZwQBAAA8TQMBAQE9AU4WJiUWJiEGChwrADYzMzIWFREUBiMjIiY1ETQjIyIVERQGIyMiJjURNDYzMzIWFREUMzMyNREBMwcFXAUHBwVcBQcFfwUHBVwFBwcFXAUHBX8FArUHBwX9XAUHBwUBGwUF/uUFBwcFAqQFBwcF/uYFBQEaAAEANgAAAKoCvAAPABpAFwsDAgEAAUwAAAA8TQABAT0BTiYlAgoYKzImNRE0NjMzMhYVERQGIyM9BwcFXAUHBwVcBwUCpAUHBwX9XAUHAAIAKv/4AakCxAANABsALEApAAICAGEAAABCTQUBAwMBYQQBAQFDAU4ODgAADhsOGhUTAA0ADCUGChcrFiY1ETQ2MzIWFREUBiM2NjURNCYjIgYVERQWM5NpaVZWampWIioqIiIpKSIIaFYBUFZoaFb+sFZoZC8mAVomLy8m/qYmLwACADYAAAG2ArwAIwAwAEFAPhABBQImJQIEBR0BAAQIBwIBAARMAAQAAAEEAGcABQUCXwACAjxNBgMCAQE9AU4AADAuKigAIwAhNiUUBwoZKyAnAyYjIyIVERQGIyMiJjURNDYzMzIWFhUUBgcGFxMWFRQjIwIVFRQzMzI2NTQmIyMBQQNVAgM1BQcFXAUHBwW8NVEtMCsEAWIBC2ChBT0kLS0kPQoBHwQF/uQFBwcFAqQFBzNdPD5aFwEF/tMCAwkCWAXHBTgwMDkAAQAg//gBlALEADgAQEA9IAEDBAMBAQACTAADBAAEAwCAAAABBAABfgAEBAJhAAICQk0AAQEFYQYBBQVDBU4AAAA4ADcmJSwmJQcKGysWJjU1NDYzMzIWFRUUFjMyNjU0JiYnLgI1NDYzMhYVFRQGIyMiJjU1NCYjIgYVFBYXHgIVFAYjiGYHBVsFBycfHygWKCwyPSlkUlNmBwVaBQcnIB4mKTw9PiJmUwhkURoFBwcFFCcwLSUaJiIgJDhPNFNiZ1UYBQcHBRonLysmJDIsLTlEL1VnAAEAHAAAAakCvAAdAChAJRkDAgADEgoJAwEAAkwCAQAAA18AAwM8TQABAT0BTiYWJSUEChorABYVFRQGIyMiFREUBiMjIiY1ETQjIyImNTU0NjMhAaIHBwV/BQcFXAUHBXgFBwcFAXUCvAcFTAUHBf25BQcHBQJHBQcFTAUHAAAABwBaAAMAAQQJAAAAkgAAAAMAAQQJAAEAMgCSAAMAAQQJAAIADgDEAAMAAQQJAAMARgDSAAMAAQQJAAQAMgCSAAMAAQQJAAUAGgEYAAMAAQQJAAYAMAEyAEMAbwBwAHkAcgBpAGcAaAB0ACAAMgAwADEANwAgAFQAaABlACAAQgBhAHIAbABvAHcAIABQAHIAbwBqAGUAYwB0ACAAQQB1AHQAaABvAHIAcwAgACgAaAB0AHQAcABzADoALwAvAGcAaQB0AGgAdQBiAC4AYwBvAG0ALwBqAHAAdAAvAGIAYQByAGwAbwB3ACkAQgBhAHIAbABvAHcAIABDAG8AbgBkAGUAbgBzAGUAZAAgAFMAZQBtAGkAQgBvAGwAZABSAGUAZwB1AGwAYQByADEALgA0ADAAOAA7AFQAUgBCAFkAOwBCAGEAcgBsAG8AdwBDAG8AbgBkAGUAbgBzAGUAZAAtAFMAZQBtAGkAQgBvAGwAZABWAGUAcgBzAGkAbwBuACAAMQAuADQAMAA4AEIAYQByAGwAbwB3AEMAbwBuAGQAZQBuAHMAZQBkAC0AUwBlAG0AaQBCAG8AbABkAAMAAAAAAAD/tQAyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAB//8ADwABAAAADAAAAAAAAAACAAMAAQABAAEAAwADAAEABQALAAEAAAABAAAAFgAOAAoAAQAaAAFrZXJuAB4AAkRGTFQAHGxhdG4AHAACAAgAAQAaAAAAAQAAAAQAAAAA//8AAQAAAAIAjgAEAAAAngC4AAkABwAAABb/8P/p/8UAAAAAAAD/7AAAAAAAAP/8AAAAAP/cAAAAAAAAAAAAAAAA//gAAAAAAAAAAAAAAAAACAAAAAQAAAAAAAAAAAAAAAAAAP/3//wAAAAA/9D/6AAAAAAAAAAAAAAAEwAAAAAAAAAAAAAAAAAAAAAAAAAA//wAAAACAAIAAQAGAAAACAALAAYAAQACAAoAAQAHAAIAAwAIAAAAAwAEAAUABgABAAEACwABAAUABQAFAAIAAAAAAAIABgADAAQAAAABAAAADgAKAAwAAAAAAAJERkxUAA5sYXRuABIACAAAAAAAAAAA//8AAAAA)}
+@font-face{font-family:'P_BC_XB';src:url(data:font/ttf;base64,AAEAAAARAQAABAAQR0RFRgAaABMAABuAAAAAIkdQT1MlpSv5AAAbpAAAARJHU1VCuOa40gAAHLgAAAAqT1MvMlUmat8AAAGYAAAAYGNtYXAAwwEGAAACKAAAAExjdnQgIpYSJwAAEWQAAACgZnBnbZ42FdIAAAJ0AAAOFWdhc3AAAAAQAAAbeAAAAAhnbHlmyqGNiQAAEiAAAAd0aGVhZCBjRv4AAAEcAAAANmhoZWEF5AFJAAABVAAAACRobXR4FPkBPwAAAfgAAAAwbG9jYQwdCjEAABIEAAAAGm1heHABUw6dAAABeAAAACBuYW1lJUg+mAAAGZQAAAHCcG9zdP+4ADIAABtYAAAAIHByZXBuf5BGAAAQjAAAANYAAQAAAAFocvWSjOJfDzz1AAcD6AAAAADYB/yXAAAAAOdFnlUADP/4Ae4CxAAAAAcAAgAAAAAAAAABAAAD6P84AAAB/AAMAAgB7gABAAAAAAAAAAAAAAAAAAAADAABAAAADAA7AAMAAAAAAAIAIgBLAI0AAACUDhUAAAAAAAQBtwMgAAMAAAKKAlgAAABLAooCWAAAAV4AMgE2AAAAAAkGAAAAAAAAAAAAAQAAAAAAAAAAAAAAAFRSQlkAwABBAFQD6P84AAAEMwESAAAAAQAAAAACBQK8AAAAIAADAaoAAAH8AAwB3QAjAbkAIwGrACMB2QAbAeMAIwDrACMB3wAbAeEAIwHGABYB5QAVAAAAAgAAAAMAAAAUAAMAAQAAABQABAA4AAAACgAIAAIAAgBCAEkATwBU//8AAABBAEUATwBS////wP++/7n/twABAAAAAAAAAAAAALAALCCwAFVYRVkgIEu4AA5RS7AGU1pYsDQbsChZYGYgilVYsAIlYbkIAAgAY2MjYhshIbAAWbAAQyNEsgABAENgQi2wASywIGBmLbACLCMhIyEtsAMsIGSzAxQVAEJDsBNDIGBgQrECFENCsSUDQ7ACQ1R4ILAMI7ACQ0NhZLAEUHiyAgICQ2BCsCFlHCGwAkNDsg4VAUIcILACQyNCshMBE0NgQiOwAFBYZVmyFgECQ2BCLbAELLADK7AVQ1gjISMhsBZDQyOwAFBYZVkbIGQgsMBQsAQmWrIoAQ1DRWNFsAZFWCGwAyVZUltYISMhG4pYILBQUFghsEBZGyCwOFBYIbA4WVkgsQENQ0VjRWFksChQWCGxAQ1DRWNFILAwUFghsDBZGyCwwFBYIGYgiophILAKUFhgGyCwIFBYIbAKYBsgsDZQWCGwNmAbYFlZWRuwAiWwDENjsABSWLAAS7AKUFghsAxDG0uwHlBYIbAeS2G4EABjsAxDY7gFAGJZWWRhWbABK1lZI7AAUFhlWVkgZLAWQyNCWS2wBSwgRSCwBCVhZCCwB0NQWLAHI0KwCCNCGyEhWbABYC2wBiwjISMhsAMrIGSxB2JCILAII0KwBkVYG7EBDUNFY7EBDUOwBWBFY7AFKiEgsAhDIIogirABK7EwBSWwBCZRWGBQG2FSWVgjWSFZILBAU1iwASsbIbBAWSOwAFBYZVktsAcssAlDK7IAAgBDYEItsAgssAkjQiMgsAAjQmGwAmJmsAFjsAFgsAcqLbAJLCAgRSCwDkNjuAQAYiCwAFBYsEBgWWawAWNgRLABYC2wCiyyCQ4AQ0VCKiGyAAEAQ2BCLbALLLAAQyNEsgABAENgQi2wDCwgIEUgsAErI7AAQ7AEJWAgRYojYSBkILAgUFghsAAbsDBQWLAgG7BAWVkjsABQWGVZsAMlI2FERLABYC2wDSwgIEUgsAErI7AAQ7AEJWAgRYojYSBksCRQWLAAG7BAWSOwAFBYZVmwAyUjYUREsAFgLbAOLCCwACNCsw0MAANFUFghGyMhWSohLbAPLLECAkWwZGFELbAQLLABYCAgsA9DSrAAUFggsA8jQlmwEENKsABSWCCwECNCWS2wESwgsBBiZrABYyC4BABjiiNhsBFDYCCKYCCwESNCIy2wEixLVFixBGREWSSwDWUjeC2wEyxLUVhLU1ixBGREWRshWSSwE2UjeC2wFCyxABJDVVixEhJDsAFhQrARK1mwAEOwAiVCsQ8CJUKxEAIlQrABFiMgsAMlUFixAQBDYLAEJUKKiiCKI2GwECohI7ABYSCKI2GwECohG7EBAENgsAIlQrACJWGwECohWbAPQ0ewEENHYLACYiCwAFBYsEBgWWawAWMgsA5DY7gEAGIgsABQWLBAYFlmsAFjYLEAABMjRLABQ7AAPrIBAQFDYEItsBUsALEAAkVUWLASI0IgRbAOI0KwDSOwBWBCILAUI0IgYLABYbcYGAEAEQATAEJCQopgILAUQ2CwFCNCsRQIK7CLKxsiWS2wFiyxABUrLbAXLLEBFSstsBgssQIVKy2wGSyxAxUrLbAaLLEEFSstsBsssQUVKy2wHCyxBhUrLbAdLLEHFSstsB4ssQgVKy2wHyyxCRUrLbArLCMgsBBiZrABY7AGYEtUWCMgLrABXRshIVktsCwsIyCwEGJmsAFjsBZgS1RYIyAusAFxGyEhWS2wLSwjILAQYmawAWOwJmBLVFgjIC6wAXIbISFZLbAgLACwDyuxAAJFVFiwEiNCIEWwDiNCsA0jsAVgQiBgsAFhtRgYAQARAEJCimCxFAgrsIsrGyJZLbAhLLEAICstsCIssQEgKy2wIyyxAiArLbAkLLEDICstsCUssQQgKy2wJiyxBSArLbAnLLEGICstsCgssQcgKy2wKSyxCCArLbAqLLEJICstsC4sIDywAWAtsC8sIGCwGGAgQyOwAWBDsAIlYbABYLAuKiEtsDAssC8rsC8qLbAxLCAgRyAgsA5DY7gEAGIgsABQWLBAYFlmsAFjYCNhOCMgilVYIEcgILAOQ2O4BABiILAAUFiwQGBZZrABY2AjYTgbIVktsDIsALEAAkVUWLEOBkVCsAEWsDEqsQUBFUVYMFkbIlktsDMsALAPK7EAAkVUWLEOBkVCsAEWsDEqsQUBFUVYMFkbIlktsDQsIDWwAWAtsDUsALEOBkVCsAFFY7gEAGIgsABQWLBAYFlmsAFjsAErsA5DY7gEAGIgsABQWLBAYFlmsAFjsAErsAAWtAAAAAAARD4jOLE0ARUqIS2wNiwgPCBHILAOQ2O4BABiILAAUFiwQGBZZrABY2CwAENhOC2wNywuFzwtsDgsIDwgRyCwDkNjuAQAYiCwAFBYsEBgWWawAWNgsABDYbABQ2M4LbA5LLECABYlIC4gR7AAI0KwAiVJiopHI0cjYSBYYhshWbABI0KyOAEBFRQqLbA6LLAAFrAXI0KwBCWwBCVHI0cjYbEMAEKwC0MrZYouIyAgPIo4LbA7LLAAFrAXI0KwBCWwBCUgLkcjRyNhILAGI0KxDABCsAtDKyCwYFBYILBAUVizBCAFIBuzBCYFGllCQiMgsApDIIojRyNHI2EjRmCwBkOwAmIgsABQWLBAYFlmsAFjYCCwASsgiophILAEQ2BkI7AFQ2FkUFiwBENhG7AFQ2BZsAMlsAJiILAAUFiwQGBZZrABY2EjICCwBCYjRmE4GyOwCkNGsAIlsApDRyNHI2FgILAGQ7ACYiCwAFBYsEBgWWawAWNgIyCwASsjsAZDYLABK7AFJWGwBSWwAmIgsABQWLBAYFlmsAFjsAQmYSCwBCVgZCOwAyVgZFBYIRsjIVkjICCwBCYjRmE4WS2wPCywABawFyNCICAgsAUmIC5HI0cjYSM8OC2wPSywABawFyNCILAKI0IgICBGI0ewASsjYTgtsD4ssAAWsBcjQrADJbACJUcjRyNhsABUWC4gPCMhG7ACJbACJUcjRyNhILAFJbAEJUcjRyNhsAYlsAUlSbACJWG5CAAIAGNjIyBYYhshWWO4BABiILAAUFiwQGBZZrABY2AjLiMgIDyKOCMhWS2wPyywABawFyNCILAKQyAuRyNHI2EgYLAgYGawAmIgsABQWLBAYFlmsAFjIyAgPIo4LbBALCMgLkawAiVGsBdDWFAbUllYIDxZLrEwARQrLbBBLCMgLkawAiVGsBdDWFIbUFlYIDxZLrEwARQrLbBCLCMgLkawAiVGsBdDWFAbUllYIDxZIyAuRrACJUawF0NYUhtQWVggPFkusTABFCstsEMssDorIyAuRrACJUawF0NYUBtSWVggPFkusTABFCstsEQssDsriiAgPLAGI0KKOCMgLkawAiVGsBdDWFAbUllYIDxZLrEwARQrsAZDLrAwKy2wRSywABawBCWwBCYgICBGI0dhsAwjQi5HI0cjYbALQysjIDwgLiM4sTABFCstsEYssQoEJUKwABawBCWwBCUgLkcjRyNhILAGI0KxDABCsAtDKyCwYFBYILBAUVizBCAFIBuzBCYFGllCQiMgR7AGQ7ACYiCwAFBYsEBgWWawAWNgILABKyCKimEgsARDYGQjsAVDYWRQWLAEQ2EbsAVDYFmwAyWwAmIgsABQWLBAYFlmsAFjYbACJUZhOCMgPCM4GyEgIEYjR7ABKyNhOCFZsTABFCstsEcssQA6Ky6xMAEUKy2wSCyxADsrISMgIDywBiNCIzixMAEUK7AGQy6wMCstsEkssAAVIEewACNCsgABARUUEy6wNiotsEossAAVIEewACNCsgABARUUEy6wNiotsEsssQABFBOwNyotsEwssDkqLbBNLLAAFkUjIC4gRoojYTixMAEUKy2wTiywCiNCsE0rLbBPLLIAAEYrLbBQLLIAAUYrLbBRLLIBAEYrLbBSLLIBAUYrLbBTLLIAAEcrLbBULLIAAUcrLbBVLLIBAEcrLbBWLLIBAUcrLbBXLLMAAABDKy2wWCyzAAEAQystsFksswEAAEMrLbBaLLMBAQBDKy2wWyyzAAABQystsFwsswABAUMrLbBdLLMBAAFDKy2wXiyzAQEBQystsF8ssgAARSstsGAssgABRSstsGEssgEARSstsGIssgEBRSstsGMssgAASCstsGQssgABSCstsGUssgEASCstsGYssgEBSCstsGcsswAAAEQrLbBoLLMAAQBEKy2waSyzAQAARCstsGosswEBAEQrLbBrLLMAAAFEKy2wbCyzAAEBRCstsG0sswEAAUQrLbBuLLMBAQFEKy2wbyyxADwrLrEwARQrLbBwLLEAPCuwQCstsHEssQA8K7BBKy2wciywABaxADwrsEIrLbBzLLEBPCuwQCstsHQssQE8K7BBKy2wdSywABaxATwrsEIrLbB2LLEAPSsusTABFCstsHcssQA9K7BAKy2weCyxAD0rsEErLbB5LLEAPSuwQistsHossQE9K7BAKy2weyyxAT0rsEErLbB8LLEBPSuwQistsH0ssQA+Ky6xMAEUKy2wfiyxAD4rsEArLbB/LLEAPiuwQSstsIAssQA+K7BCKy2wgSyxAT4rsEArLbCCLLEBPiuwQSstsIMssQE+K7BCKy2whCyxAD8rLrEwARQrLbCFLLEAPyuwQCstsIYssQA/K7BBKy2whyyxAD8rsEIrLbCILLEBPyuwQCstsIkssQE/K7BBKy2wiiyxAT8rsEIrLbCLLLILAANFUFiwBhuyBAIDRVgjIRshWVlCK7AIZbADJFB4sQUBFUVYMFktAAAAAEu4AMhSWLEBAY5ZsAG5CAAIAGNwsQAHQrYARTUAIQUAKrEAB0JADEoEOgguBiYEGAcFCiqxAAdCQAxOAkIGNAQqAh8FBQoqsQAMQr4SwA7AC8AJwAZAAAUACyqxABFCvgBAAEAAQABAAEAABQALKrkAAwAARLEkAYhRWLBAiFi5AAMAZESxKAGIUVi4CACIWLkAAwAARFkbsScBiFFYugiAAAEEQIhjVFi5AAMAAERZWVlZWUAMTAI8BjAEKAIaBQUOKrgB/4WwBI2xAgBEswVkBgBERAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAYABgAGALEAAACBf/9/zgCxAAAAgX//f84AKYApgCOAI4CQgAAAkn/+QCmAKYAjgCOAkICQgAAAAACQgJJ//n/+QCmAKYAjgCOArwAAAK8AgUAAP9JAsT/+ALhAg3/+P80ABgAGAAYABgDPAGXAzwBkgAAAAAARwCrAQYBVQHTAicCTgKPAvUDewO6AAAAAgAMAAAB7gK8ABgAIgAmQCMABAAAAQQAaAACAjxNBQMCAQE9AU4AABsaABgAFjM0FAYKGSsgJyc0IyMiFQcGIyMiNxM2MzMyFxMXFCMjJjMzMjUnJiIHBwFGAQ0GbAYMAQyODQORAgujCwKQAQuRfARDBCQBBAEhC1cFBVcLDQKkCwv9XAQJ5wXkBATkAAMAIwAAAcoCvAAUACEALgBDQEAHAQMBFxYCAgMQAQQCKyoCBQQETAACAAQFAgRpAAMDAV8AAQE8TQYBBQUAXwAAAD0ATiIiIi4iLSUkLTYhBwobKyQGIyMiJjURNDYzMzIWFRQHBhcWFQAVFRQzMzI2NTQmIyMSNjU0JiMjIhUVFDMzAcp2W8oFBwcFsGh3PwUETP7/BRMcHh4cEzgeHhkfBQUeZWUHBQKkBQdhYWAtAwM4bAFrBYAFIyEiJP5hKCUlLAWUBQAAAQAjAAABowK8ACsAQkA/KyMCAAUGBQIBAA0BAgEUEwIDAhsBBAMFTAABAAIDAQJnAAAABV8ABQU8TQADAwRfAAQEPQROJiYVJhUhBgocKwAGIyMiFRUUMzMyFhUVFAYjIyIVFRQzMzIWFRUUBiMhIiY1ETQ2MyEyFhUVAaMHBckFBW4FBwcFbgUFyQUHBwX+mAUHBwUBaAUHAjUHBX4FBwV3BQcFfwUHBXYFBwcFAqQFBwcFdgABACMAAAGjArwAJAA4QDUkHAIABAYFAgEADQECARQTAgMCBEwAAQACAwECZwAAAARfAAQEPE0AAwM9A04mJSYVIQUKGysABiMjIhUVFDMzMhYVFRQGIyMiFREUBiMjIiY1ETQ2MyEyFhUVAaMHBckFBW4FBwcFbgUHBY4FBwcFAWgFBwI1BwV+BQcFdwUHBf76BQcHBQKkBQcHBXYAAAEAG//4Ab4CxAAyAHhADgoBAQInAQQFIAEDBANMS7AMUFhAJQABAgUCAXIABQAEAwUEZwACAgBhAAAAQk0AAwMGYQcBBgZDBk4bQCYAAQIFAgEFgAAFAAQDBQRnAAICAGEAAABCTQADAwZhBwEGBkMGTllADwAAADIAMSYVJSYlJQgKHCsWJjURNDYzMhYVFRQGIyMiJjU1NCYjIgYVERQWMzI2NTU0IyMiJjU1NDYzMzIWFRUUBiONcnJfX3MHBY4FBxgUExgYExQYBRoFBwcFuQUHc18Ia1oBQ1pqbFolBQcHBScYHh4Y/rwYHh4YQAUHBWoFBwcFulprAAEAIwAAAcECvAArADFALisqJR0EBQAVFA8HBAECAkwABQACAQUCZwQBAAA8TQMBAQE9AU4WJiUWJiEGChwrADYzMzIWFREUBiMjIiY1ETQjIyIVERQGIyMiJjURNDYzMzIWFREUMzMyNREBGwcFjgUHBwWOBQcFSAUHBY4FBwcFjgUHBUgFArUHBwX9XAUHBwUBBgUF/voFBwcFAqQFBwcF/vsFBQEFAAEAIwAAAMkCvAAPABpAFwsDAgEAAUwAAAA8TQABAT0BTiYlAgoYKzImNRE0NjMzMhYVERQGIyMqBwcFjgUHBwWOBwUCpAUHBwX9XAUHAAIAG//4AcQCxAANABsALEApAAICAGEAAABCTQUBAwMBYQQBAQFDAU4ODgAADhsOGhUTAA0ADCUGChcrFiY1ETQ2MzIWFREUBiM2NjURNCYjIgYVERQWM45zc2FgdXVgFhkZFhYYGBYIcF8BLl5xcV7+0l9wjh8bATwbHx8b/sQbHwACACMAAAHRArwAIwAwAEFAPhABBQImJQIEBR4BAAQIBwIBAARMAAQAAAEEAGcABQUCXwACAjxNBgMCAQE9AU4AADAuKigAIwAhNiUUBwoZKyAnAyYjIyIVERQGIyMiJjURNDYzMzIWFhUUBgcGBhcTFxQjIwIVFRQzMzI2NTQmIyMBKQNEAQQPBQcFjgUHBwXXOloxKSUCAgFWAQuSawUcGyAgGxwKAQkEBf76BQcHBQKkBQc3Yz84WRsBAwL+3QQKAi4FjgUoIyUoAAABABb/+AGzAsQAOgBwQAoiAQMEBAEBAAJMS7AOUFhAIwADBAAEA3IAAAEBAHAABAQCYQACAkJNAAEBBWIGAQUFQwVOG0AlAAMEAAQDAIAAAAEEAAF+AAQEAmEAAgJCTQABAQViBgEFBUMFTllADgAAADoAOSYmLCYmBwobKxYmJjU1NDYzMzIWFRUUFjMyNjU0JicuAjU0NjYzMhYWFRUUBiMjIiY1NTQmIyIGFRQWFx4CFRQGI6lcMwcFjAUHFxISFyQ2MkAuM108PV0zBwWLBQcYEhIWIjQ/QCRxXAgvVTYfBQcHBRcYHBsVFyUnJDlVODlYMDFZOhgFBwcFHBYcHBcZKCYvOkcwWmoAAQAVAAAB0AK8AB0AKEAlGQMCAAMSCgkDAQACTAIBAAADXwADAzxNAAEBPQFOJhYlJQQKGisAFhUVFAYjIyIVERQGIyMiJjURNCMjIiY1NTQ2MyEByQcHBXwFBwWOBQcFdwUHBwUBowK8BwV2BQcF/eMFBwcFAh0FBwV2BQcAAAAHAFoAAwABBAkAAACSAAAAAwABBAkAAQA0AJIAAwABBAkAAgAOAMYAAwABBAkAAwBIANQAAwABBAkABAA0AJIAAwABBAkABQAaARwAAwABBAkABgAyATYAQwBvAHAAeQByAGkAZwBoAHQAIAAyADAAMQA3ACAAVABoAGUAIABCAGEAcgBsAG8AdwAgAFAAcgBvAGoAZQBjAHQAIABBAHUAdABoAG8AcgBzACAAKABoAHQAdABwAHMAOgAvAC8AZwBpAHQAaAB1AGIALgBjAG8AbQAvAGoAcAB0AC8AYgBhAHIAbABvAHcAKQBCAGEAcgBsAG8AdwAgAEMAbwBuAGQAZQBuAHMAZQBkACAARQB4AHQAcgBhAEIAbwBsAGQAUgBlAGcAdQBsAGEAcgAxAC4ANAAwADgAOwBUAFIAQgBZADsAQgBhAHIAbABvAHcAQwBvAG4AZABlAG4AcwBlAGQALQBFAHgAdAByAGEAQgBvAGwAZABWAGUAcgBzAGkAbwBuACAAMQAuADQAMAA4AEIAYQByAGwAbwB3AEMAbwBuAGQAZQBuAHMAZQBkAC0ARQB4AHQAcgBhAEIAbwBsAGQAAAADAAAAAAAA/7UAMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAf//AA8AAQAAAAwAAAAAAAAAAgADAAEAAQABAAMAAwABAAUACwABAAAAAQAAABYADgAKAAEAGgABa2VybgAeAAJERkxUABxsYXRuABwAAgAIAAEAGgAAAAEAAAAEAAAAAP//AAEAAAACAI4ABAAAAJ4AuAAJAAcAAAAH/+v/5v/FAAAAAAAA/+0AAAAAAAD//wAAAAD/0wAAAAAAAAAAAAAAAP/0AAAAAAAAAAAAAAAAAAIAAAABAAAAAAAAAAAAAAAAAAD//f//AAAAAP/B//EAAAAAAAAAAAAAAA0AAAAAAAAAAAAAAAAAAAAAAAAAAP//AAAAAgACAAEABgAAAAgACwAGAAEAAgAKAAEABwACAAMACAAAAAMABAAFAAYAAQABAAsAAQAFAAUABQACAAAAAAACAAYAAwAEAAAAAQAAAA4ACgAMAAAAAAACREZMVAAObGF0bgASAAgAAAAAAAAAAP//AAAAAA==)}
+  .seg{gap:6px;background:none;overflow:visible}
+  .seg button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 4px 4px;border-radius:9px;background:#3a3f44}
+  .seg button+button{border-left:0}
+  .seg button canvas{width:100%;max-width:96px;aspect-ratio:2/1;border-radius:4px;display:block}
+  .seg button span{font-size:12px}
+  #gate{position:fixed;inset:0;z-index:20;background:#1b1d1f;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;line-height:1.6}
+  #gate a{background:#d9a441;color:#222;font-weight:700;text-decoration:none;border-radius:10px;padding:12px 22px}
+  #topbar{left:8px;right:auto}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="view"></canvas>
+  <canvas id="loupe" width="300" height="300"></canvas>
+  <div id="hint"><span id="hintText">写真を読み込んでいます…</span></div>
+  <div id="topbar" class="hidden"><button id="quit">✕ やめる</button></div>
+</div>
+<div id="result" style="display:none;position:fixed;inset:0;z-index:9;background:#000e;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px">
+  <img id="resImg" alt="仕上がり" style="max-width:100%;max-height:80vh">
+  <span>画像を長押しで保存できます（どこかを押すと戻る）</span>
+</div>
+<input type="file" accept="image/*" id="file" class="hidden">
+<div id="gate" class="hidden"></div>
+<div id="panel">
+    <div id="start"><span class="cap">写真を読み込んでいます…</span></div>
+    <div id="pEdit" class="hidden">
+    <div class="row" style="justify-content:space-between;margin-bottom:4px">
+      <span class="cap" id="capText">この1枚の隠し方</span>
+      <span id="pick" class="row hidden" style="gap:4px"></span>
+    </div>
+    <div class="seg" id="kind">
+      <button data-k="fill" aria-label="地色"><canvas></canvas><span>地色</span></button><button data-k="0" aria-label="REGISTRO"><canvas></canvas><span>REGISTRO</span></button><button data-k="1" aria-label="FIAT"><canvas></canvas><span>FIAT</span></button><button data-k="2" aria-label="ABARTH"><canvas></canvas><span>ABARTH</span></button>
+    </div>
+    <div class="row hidden" id="fillOpts" style="margin-top:8px">
+      <button id="spoit">💧 スポイト</button><span id="swatch" title="塗る色"></span>
+      <button id="autoCol">自動の色</button>
+      <label class="rng">縁<input type="range" id="inset" min="0" max="14" value="0"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="add">＋ もう1枚</button>
+      <button id="del">外す</button>
+      <button id="zoom">🔍 寄る</button>
+      <button id="colorBtn">色</button>
+      <span class="sp"></span>
+      <button id="clean" class="primary">仕上がり ▶</button>
+    </div>
+  </div>
+    <div id="pDone" class="row hidden">
+    <button id="back">◀ 合わせ直す</button>
+    <button id="hold">押す間 元の写真</button>
+    <span class="sp"></span>
+    <button id="save" class="primary">この写真で使う</button>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const view = $('#view'), vctx = view.getContext('2d');
+const loupe = $('#loupe'), lctx = loupe.getContext('2d');
+const stage = $('#stage');
+const MAXSIDE = 2400;
+
+let orig = null, octxO = null;   // 元の写真（縮小済み）
+let out = null, octx = null;     // 仕上がり
+// 1枚の写真に何枚でも：plates[i] = {q:[TL,TR,BR,BL], cfg:{mode,design,inset,spoit}, box, img, dirty}
+let plates = [], cur = -1, quad = null;   // quad＝いま触っている1枚の q（同じ配列を指す）
+let staleBoxes = [];                      // 外した板の跡（元の写真に戻す）
+let addArmed = false;
+const st = { mode:'fill', design:0, strong:true, inset:0, spoit:null, spoitArmed:false, clean:false, showOrig:false };  // mode〜inset＝次に足す板の初期値
+const vw = { s:1, ox:0, oy:0 };
+let cssW = 0, cssH = 0, dpr = 1;
+
+/* ---------- 画面 ---------- */
+function resize(){
+  dpr = window.devicePixelRatio || 1;
+  cssW = stage.clientWidth; cssH = stage.clientHeight;
+  view.width = Math.round(cssW*dpr); view.height = Math.round(cssH*dpr);
+  draw();
+}
+function fitView(){
+  if(!orig) return;
+  vw.s = Math.min(cssW/orig.width, cssH/orig.height);
+  vw.ox = (cssW - orig.width*vw.s)/2; vw.oy = (cssH - orig.height*vw.s)/2;
+}
+
+const fitS = () => orig ? Math.min(cssW/orig.width, cssH/orig.height) : 1;
+const isFull = () => vw.s < fitS()*1.5;
+const ZOOM_STEP = 3;   // 全体表示から寄る倍率（12-15 二度タップ試験で 2・2.5・3・4 を比べ 3 が最良＝板は枠より小さめが安全・はみ出すと外れる）
+function zoomAt(p){ const ip=toImg(p), G=guideRect(), s=Math.min(fitS()*ZOOM_STEP, 12);
+  vw.s=s; vw.ox=G.x+G.w/2-ip.x*s; vw.oy=G.y+G.h/2-ip.y*s; draw(); hint(); }
+// ガイドの枠：ナンバーをこの大きさに合わせてもらう＝板の大きさの手がかり（横2：縦1＝日本のナンバー）
+function guideRect(){ const w=Math.min(cssW*0.62, 340), h=w/2; return {x:(cssW-w)/2, y:Math.max(12,cssH*0.42-h/2), w, h}; }
+const guideOn = () => orig && !isFull() && !st.clean && !st.showOrig && !st.spoitArmed && (addArmed || !plates.length);
+const toScr = p => ({x:p.x*vw.s+vw.ox, y:p.y*vw.s+vw.oy});
+const toImg = p => ({x:(p.x-vw.ox)/vw.s, y:(p.y-vw.oy)/vw.s});
+
+function hint(){
+  let t;
+  if(!orig) t='写真を選んでください';
+  else if(st.spoitArmed) t='ナンバーの地の色のところをタップ';
+  else if(st.clean) t='仕上がり。よければ保存';
+  else if((addArmed || !plates.length) && isFull()) t='ナンバーをタップすると寄ります（2本指でも）';
+  else if(addArmed || !plates.length) t='ナンバーをタップ（小さく写っていても大丈夫・枠からはみ出すほど大きいときは2本指で縮める）';
+  else if(!quad) t='直したいナンバーをタップ・ほかの車は「＋もう1枚」';
+  else if(small()) t=plates.length>=2 ? '直したいナンバー（番号）をタップ・ほかの車は「＋もう1枚」' : 'ナンバーをタップで寄る・ほかの車は「＋もう1枚」';
+  else if(sel!==null) t='どこをなぞっても光る丸が動く・空き所タップで終わり';
+  else if(autoMsg==='miss') t='はっきりしないので枠の形で置きました。角の丸をナンバーの角へ動かす';
+  else if(plates[cur] && !plates[cur].ok) t='合っていれば下で隠し方を選ぶ・広すぎたり外れていたらナンバーをタップ・ずれた角は丸';
+  else t = plates.length>=2 ? 'ずれた角の丸をタップ・ほかのナンバーは下の番号で' : 'ずれた角の丸をタップ・空き所タップで選び終わり';
+  $('#hintText').textContent = t;
+  panel();
+}
+
+function draw(){
+  vctx.setTransform(1,0,0,1,0,0);
+  vctx.fillStyle='#1b1d1f'; vctx.fillRect(0,0,view.width,view.height);
+  if(!orig){ hint(); return; }
+  vctx.setTransform(dpr*vw.s,0,0,dpr*vw.s,dpr*vw.ox,dpr*vw.oy);
+  vctx.imageSmoothingQuality='high';
+  // 丸や枠を指で動かしている間だけ元の写真（ナンバーが見える）・離すと仕上がり
+  const adjusting = drag && (drag.type==='rel'||drag.type==='move');
+  vctx.drawImage((st.showOrig||adjusting)?orig:out,0,0);
+
+  const CP=plates[cur];
+  if(CP && !CP.ok && !st.clean && !st.showOrig && !adjusting){
+    vctx.save(); vctx.beginPath(); CP.q.forEach((p,i)=>i?vctx.lineTo(p.x,p.y):vctx.moveTo(p.x,p.y)); vctx.closePath(); vctx.clip();
+    vctx.drawImage(orig,0,0); vctx.fillStyle='rgba(255,210,74,.14)'; vctx.fill(); vctx.restore(); }
+  vctx.setTransform(dpr,0,0,dpr,0,0);
+  if(!st.clean && !st.showOrig) plates.forEach((P,pi)=>{
+    if(pi===cur) return;
+    const q = P.q.map(toScr);
+    const poly=()=>{ vctx.beginPath(); q.forEach((p,i)=>i?vctx.lineTo(p.x,p.y):vctx.moveTo(p.x,p.y)); vctx.closePath(); };
+    poly(); vctx.strokeStyle='rgba(0,0,0,.6)'; vctx.lineWidth=3; vctx.stroke();
+    poly(); vctx.strokeStyle='rgba(255,255,255,.85)'; vctx.lineWidth=1.5; vctx.stroke();
+  });
+  if(quad && !st.clean && !st.showOrig){
+    const q = quad.map(toScr);
+    const poly=()=>{ vctx.beginPath(); q.forEach((p,i)=>i?vctx.lineTo(p.x,p.y):vctx.moveTo(p.x,p.y)); vctx.closePath(); };
+    poly(); vctx.strokeStyle='rgba(0,0,0,.75)'; vctx.lineWidth=4; vctx.stroke();
+    poly(); vctx.strokeStyle='#ffd24a'; vctx.lineWidth=2; vctx.stroke();
+    if(!small()) q.forEach((p,i)=>{
+      const on=(i===sel), r=on?16:12;
+      vctx.beginPath(); vctx.arc(p.x,p.y,r,0,7); vctx.strokeStyle='rgba(0,0,0,.75)'; vctx.lineWidth=5; vctx.stroke();
+      if(on){ vctx.fillStyle='rgba(255,210,74,.25)'; vctx.fill(); }
+      vctx.beginPath(); vctx.arc(p.x,p.y,r,0,7); vctx.strokeStyle=on?'#fff':'#ffd24a'; vctx.lineWidth=on?3:2.5; vctx.stroke(); });
+  }
+  if(guideOn()){
+    const G=guideRect();
+    vctx.beginPath(); vctx.rect(0,0,cssW,cssH); vctx.rect(G.x,G.y,G.w,G.h); vctx.fillStyle='rgba(0,0,0,.32)'; vctx.fill('evenodd');
+    vctx.setLineDash([6,5]); vctx.strokeStyle='rgba(255,255,255,.7)'; vctx.lineWidth=1.5; vctx.strokeRect(G.x,G.y,G.w,G.h); vctx.setLineDash([]);
+    const c=Math.min(22,G.h*0.3);
+    [[G.x,G.y,1,1],[G.x+G.w,G.y,-1,1],[G.x+G.w,G.y+G.h,-1,-1],[G.x,G.y+G.h,1,-1]].forEach(([x,y,sx,sy])=>{
+      vctx.beginPath(); vctx.moveTo(x+sx*c,y); vctx.lineTo(x,y); vctx.lineTo(x,y+sy*c);
+      vctx.strokeStyle='rgba(0,0,0,.6)'; vctx.lineWidth=6; vctx.stroke(); vctx.strokeStyle='#fff'; vctx.lineWidth=3; vctx.stroke(); });
+  }
+  // 2枚以上なら、各ナンバーの上に番号札（下のボタンの番号と同じ・タップで切り替えできると分かるように）
+  if(plates.length>=2 && !st.clean && !st.showOrig) plates.forEach((P,pi)=>{
+    const q=P.q.map(toScr), x=(q[0].x+q[1].x)/2, y=Math.min(q[0].y,q[1].y)-16, on=pi===cur;
+    vctx.beginPath(); vctx.arc(x,y,12,0,7); vctx.fillStyle=on?'#ffd24a':'rgba(0,0,0,.7)'; vctx.fill();
+    vctx.lineWidth=2; vctx.strokeStyle=on?'#000':'#fff'; vctx.stroke();
+    vctx.fillStyle=on?'#222':'#fff'; vctx.font='bold 14px system-ui'; vctx.textAlign='center'; vctx.textBaseline='middle';
+    vctx.fillText(String(pi+1),x,y+1); });
+  if(quad && sel!==null && !small() && !st.clean && !st.showOrig && !pinch) drawLoupe(quad[sel]); else loupe.style.display='none';
+  hint();
+}
+
+function drawLoupe(ip){
+  const Z = 3;                                 // 画面の倍率に対して3倍
+  const r = loupe.width/2;                     // 実ピクセル
+  const sc = vw.s*Z*(loupe.width/150);         // 1画像px → loupe px
+  lctx.setTransform(1,0,0,1,0,0);
+  lctx.fillStyle='#000'; lctx.fillRect(0,0,loupe.width,loupe.height);
+  lctx.setTransform(sc,0,0,sc,r-ip.x*sc,r-ip.y*sc);
+  lctx.imageSmoothingEnabled = true; lctx.imageSmoothingQuality = 'high';
+  lctx.drawImage(orig,0,0);
+  lctx.setTransform(1,0,0,1,0,0);
+  if(quad){
+    const lp=()=>{ lctx.beginPath(); quad.forEach((p,i)=>{const x=r+(p.x-ip.x)*sc, y=r+(p.y-ip.y)*sc; i?lctx.lineTo(x,y):lctx.moveTo(x,y);}); lctx.closePath(); };
+    lp(); lctx.strokeStyle='rgba(0,0,0,.7)'; lctx.lineWidth=5; lctx.stroke();
+    lp(); lctx.strokeStyle='#ffd24a'; lctx.lineWidth=2.5; lctx.stroke();
+  }
+  const cross=()=>{ lctx.beginPath(); lctx.moveTo(r-22,r); lctx.lineTo(r-5,r); lctx.moveTo(r+5,r); lctx.lineTo(r+22,r); lctx.moveTo(r,r-22); lctx.lineTo(r,r-5); lctx.moveTo(r,r+5); lctx.lineTo(r,r+22); };
+  cross(); lctx.strokeStyle='rgba(0,0,0,.8)'; lctx.lineWidth=5; lctx.stroke();
+  cross(); lctx.strokeStyle='#fff'; lctx.lineWidth=2; lctx.stroke();
+  // 指の下にならないよう左右を入れ替える
+  const sp = toScr(ip);
+  loupe.style.left = (sp.x < 190 && sp.y < 190) ? (cssW-158)+'px' : '8px';
+  loupe.style.display='block';
+}
+
+/* ---------- 遠近（正方形→四角形のホモグラフィ） ---------- */
+function sq2quad(q){
+  const [p0,p1,p2,p3]=q;
+  const dx1=p1.x-p2.x, dx2=p3.x-p2.x, dx3=p0.x-p1.x+p2.x-p3.x;
+  const dy1=p1.y-p2.y, dy2=p3.y-p2.y, dy3=p0.y-p1.y+p2.y-p3.y;
+  let g=0,h=0;
+  const den = dx1*dy2-dx2*dy1;
+  if(Math.abs(dx3)>1e-9||Math.abs(dy3)>1e-9){ g=(dx3*dy2-dx2*dy3)/den; h=(dx1*dy3-dx3*dy1)/den; }
+  const a=p1.x-p0.x+g*p1.x, b=p3.x-p0.x+h*p3.x, c=p0.x;
+  const d=p1.y-p0.y+g*p1.y, e=p3.y-p0.y+h*p3.y, f=p0.y;
+  return [a,b,c,d,e,f,g,h,1];
+}
+function inv3(m){
+  const [a,b,c,d,e,f,g,h,i]=m;
+  const A=e*i-f*h, B=-(d*i-f*g), C=d*h-e*g;
+  const det=a*A+b*B+c*C;
+  return [A/det,-(b*i-c*h)/det,(b*f-c*e)/det, B/det,(a*i-c*g)/det,-(a*f-c*d)/det, C/det,-(a*h-b*g)/det,(a*e-b*d)/det];
+}
+const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
+
+/* ---------- 貼る板の絵 ---------- */
+// 板は1種類（3サイト共通）＝「REGISTRO」の文字だけ。地の色は写真のナンバーの地色に合わせて掛け算する（下の tb で割る）
+const FONTS=['P_Barlow Condensed','P_BC_XB'];
+const PLATE_BG=[243,241,234], INK='#2a2d30';
+// 枠なし。語ごとに、幅と大文字の高さの上限の小さいほうまで大きくする。
+// 標準＝SemiBold・字間0.10・幅78%・大文字は高さ36%まで／強め＝ExtraBold・字間0.04・幅88%・高さ50%まで
+const STYLES={ std:{f:FONTS[0],ls:0.10,wr:0.78,hr:0.36}, strong:{f:FONTS[1],ls:0.04,wr:0.88,hr:0.50} };
+const WORDS=['REGISTRO','FIAT','ABARTH'];
+const WORD_LS={REGISTRO:0.06, FIAT:0.12, ABARTH:0.12};
+// 目で見た間隔をそろえる補正（字の大きさに対する割合）：F は右が開くので次の字へ寄せ、A と T は斜線と横棒で詰まって見えるので離す
+const PAIR_ADJ={FI:-0.04, AT:0.04};
+function drawPlate(c,w,h,word,S){
+  plateBase(c,w,h,'rgb('+PLATE_BG+')');
+  const f=S.f; c.fillStyle=INK; c.textAlign='left'; c.textBaseline='alphabetic';
+  // 1字ずつ置くが、字の組ごとの詰め（カーニング：A と T など）は書体の値を使う＝「AT」と並べた幅から「T」の幅を引いた分だけ進む
+  const adv=(ch,nx)=> nx ? c.measureText(ch+nx).width-c.measureText(nx).width+(S===STYLES.strong?(PAIR_ADJ[ch+nx]||0)*parseFloat(c.font):0) : c.measureText(ch).width;
+  const meas=(txt,fs,ls)=>{ c.font=`${fs}px '${f}'`; let x=0; for(let i=0;i<txt.length;i++) x+=adv(txt[i],txt[i+1]); return x+ls*fs*(txt.length-1); };
+  c.font=`100px '${f}'`; const capH=c.measureText('R').actualBoundingBoxAscent;
+  // 語ごとに、幅（板の wr）と大文字の高さ（板の hr）の小さいほうまで大きくする＝FIAT のような短い語は高さいっぱいに
+  // 字間は語ごと（FIAT・ABARTH の文字ロゴのゆったりした間合いを参考に・形は真似しない）。強めのときだけ広げる
+  const ls=(S===STYLES.strong && WORD_LS[word]!=null) ? WORD_LS[word] : S.ls;
+  const fs=Math.min(100*w*S.wr/meas(word,100,ls), 100*h*S.hr/capH);
+  const tw=meas(word,fs,ls); c.font=`${fs}px '${f}'`;
+  let x=(w-tw)/2; const y=h/2+capH*fs/100/2;
+  for(let i=0;i<word.length;i++){ c.fillText(word[i],x,y); x+=adv(word[i],word[i+1])+ls*fs; }
+}
+Promise.all(FONTS.map(f=>document.fonts.load(`40px '${f}'`,'REGISTRO'))).then(()=>{ plates.forEach(P=>P.dirty=true); paintKind.k=null; paintKind(); refresh(); });
+function plateBase(c,w,h,bg){
+  const r=h*0.07;
+  c.clearRect(0,0,w,h);
+  c.fillStyle=bg; roundRect(c,0,0,w,h,r); c.fill();
+}
+function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+const texCv = document.createElement('canvas'), texCtx = texCv.getContext('2d',{willReadFrequently:true});
+function makeTex(Wp,Hp,cf){
+  const w=Math.max(40,Math.min(1000,Math.round(Wp*1.5))), h=Math.max(20,Math.min(500,Math.round(Hp*1.5)));
+  texCv.width=w; texCv.height=h;
+  drawPlate(texCtx,w,h,WORDS[cf.design],STYLES[cf.strong?'strong':'std']);
+  return {w,h,d:texCtx.getImageData(0,0,w,h).data};
+}
+
+/* ---------- 写真になじませる粒（場所ごとに固定＝動かしてもチラつかない） ---------- */
+const NOISE = new Float32Array(65536);
+for(let i=0;i<NOISE.length;i++){ const u=Math.random()||1e-9, v=Math.random(); NOISE[i]=Math.sqrt(-2*Math.log(u))*Math.cos(6.2832*v); }
+const nz=(x,y)=>NOISE[((x*73856093)^(y*19349663))&65535];
+
+/* ---------- 合成 ---------- */
+let info = '';
+function compose(){
+  if(!orig) return;
+  const dirty=plates.filter(P=>P.dirty);
+  for(const b of staleBoxes.concat(dirty.map(P=>P.box).filter(Boolean))) octx.drawImage(orig,b.x,b.y,b.w,b.h,b.x,b.y,b.w,b.h);
+  staleBoxes=[];
+  for(const P of dirty){ renderPlate(P); P.dirty=false; }
+  for(const P of plates) if(P.img) octx.putImageData(P.img,P.box.x,P.box.y);
+  const C=plates[cur];
+  if(C){ setSwatch(C.cfg.spoit||C.swatch||[220,220,220]); info=C.info||''; }
+  paintKind();
+}
+function renderPlate(P){
+  const quad=P.q, cf=P.cfg;
+  P.box=null; P.img=null;
+  const xs=quad.map(p=>p.x), ys=quad.map(p=>p.y);
+  const bx=Math.max(0,Math.floor(Math.min(...xs))-2), by=Math.max(0,Math.floor(Math.min(...ys))-2);
+  const bx2=Math.min(orig.width,Math.ceil(Math.max(...xs))+2), by2=Math.min(orig.height,Math.ceil(Math.max(...ys))+2);
+  const bw=bx2-bx, bh=by2-by;
+  if(bw<4||bh<4) return;
+  const src=octxO.getImageData(bx,by,bw,bh), S=src.data;
+  const dst=new ImageData(new Uint8ClampedArray(S),bw,bh), D=dst.data;
+  const Hi=inv3(sq2quad(quad));
+  const Wp=(dist(quad[0],quad[1])+dist(quad[3],quad[2]))/2;
+  const Hp=(dist(quad[0],quad[3])+dist(quad[1],quad[2]))/2;
+  const U=new Float32Array(bw*bh), V=new Float32Array(bw*bh);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
+    const X=bx+x+0.5, Y=by+y+0.5;
+    const w=Hi[6]*X+Hi[7]*Y+Hi[8];
+    U[y*bw+x]=(Hi[0]*X+Hi[1]*Y+Hi[2])/w; V[y*bw+x]=(Hi[3]*X+Hi[4]*Y+Hi[5])/w;
+  }
+  // 縁（文字のない枠）を残す幅：上下左右で同じピクセル幅になるように
+  const ix = cf.mode==='fill' ? cf.inset/100 : 0;
+  const iy = cf.mode==='fill' ? Math.min(0.3, ix*Wp/Math.max(1,Hp)) : 0;
+
+  // 1) ナンバーの地色を推定：明るさを2つに分け（大津の方法）、多いほうを地とみなす
+  const sx0=Math.max(ix,0.03)+0.01, sy0=Math.max(iy,0.05)+0.01;
+  const hist=new Uint32Array(256); const idx=[];
+  for(let k=0;k<bw*bh;k++){ const u=U[k],v=V[k];
+    if(u>sx0&&u<1-sx0&&v>sy0&&v<1-sy0){ const L=(S[k*4]*0.299+S[k*4+1]*0.587+S[k*4+2]*0.114)|0; hist[L]++; idx.push(k); } }
+  const n=idx.length;
+  let fit=null, sigma=0, bgInfo='', bright=true, cut=null;
+  if(n>30){
+    let sum=0; for(let i=0;i<256;i++) sum+=i*hist[i];
+    let wB=0,sB=0,best=-1,th=128;
+    for(let t=0;t<256;t++){ wB+=hist[t]; if(!wB) continue; const wF=n-wB; if(!wF) break;
+      sB+=t*hist[t]; const mB=sB/wB, mF=(sum-sB)/wF; const between=wB*wF*(mB-mF)*(mB-mF); if(between>best){best=between;th=t;} }
+    let lo=0; for(let t=0;t<=th;t++) lo+=hist[t];
+    bright = (n-lo) >= lo;        // 地は面積の大きいほう
+    // 地の側の平均から、文字のにじみを避ける線を引く
+    let mS=0,mN=0; for(const k of idx){ const L=S[k*4]*0.299+S[k*4+1]*0.587+S[k*4+2]*0.114; if(bright?L>th:L<=th){mS+=L;mN++;} }
+    const mBg=mS/Math.max(1,mN); cut = th + (mBg-th)*0.45;
+    // 2) 地の画素で、色を u,v の一次式に当てはめる（光のむら・影の向きを再現）
+    let N=0,Su=0,Sv=0,Suu=0,Suv=0,Svv=0; const Sc=[0,0,0],Suc=[0,0,0],Svc=[0,0,0];
+    const bgK=[];
+    for(const k of idx){ const L=S[k*4]*0.299+S[k*4+1]*0.587+S[k*4+2]*0.114;
+      if(bright? L<cut : L>cut) continue;
+      const u=U[k],v=V[k]; N++; Su+=u;Sv+=v;Suu+=u*u;Suv+=u*v;Svv+=v*v;
+      for(let c=0;c<3;c++){ const val=S[k*4+c]; Sc[c]+=val; Suc[c]+=u*val; Svc[c]+=v*val; }
+      bgK.push(k); }
+    if(N>20){
+      const M=[[N,Su,Sv],[Su,Suu,Suv],[Sv,Suv,Svv]];
+      const det3=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]);
+      const dM=det3(M);
+      fit=[0,1,2].map(c=>{
+        const r=[Sc[c],Suc[c],Svc[c]];
+        if(Math.abs(dM)<1e-6) return [Sc[c]/N,0,0];
+        return [0,1,2].map(j=>det3(M.map((row,i)=>row.map((v,jj)=>jj===j?r[i]:v)))/dM);
+      });
+      // 3) 写真の粒の強さ（地の揺らぎ）を測る
+      // 隣り合う地の画素どうしの差で測る（光のむら・文字のにじみを拾わない）
+      const isBg=new Uint8Array(bw*bh); for(const k of bgK) isBg[k]=1;
+      const Lk=k=>S[k*4]*0.299+S[k*4+1]*0.587+S[k*4+2]*0.114;
+      const df=[]; for(const k of bgK){ if((k%bw)<bw-1 && isBg[k+1] && isBg[k-1]) df.push(Math.abs(Lk(k)-Lk(k+1))); }
+      df.sort((a,b)=>a-b);
+      sigma=Math.min(6,(df[df.length>>1]||0)*1.4826/Math.SQRT2);
+      bgInfo=`地＝${bright?'明':'暗'}・${Math.round(100*N/n)}%・粒${sigma.toFixed(1)}`;
+    }
+  }
+  if(!fit){ fit=[0,1,2].map(()=>[220,0,0]); }
+  const fitAt=(c,u,v)=>fit[c][0]+fit[c][1]*u+fit[c][2]*v;
+  const fitL=(u,v)=>0.299*fitAt(0,u,v)+0.587*fitAt(1,u,v)+0.114*fitAt(2,u,v);
+  const meanL=fitL(0.5,0.5)||1;
+  P.swatch=[0,1,2].map(c=>fitAt(c,0.5,0.5));
+  const tex = cf.mode==='plate' ? makeTex(Wp,Hp,cf) : null;
+  const tb = tex ? PLATE_BG : null;
+  // 3b) 文字を消した「素の板」：地の画素は元の写真のまま（映り込み・ふちの段差・汚れが残る）、文字の所だけ周りから埋める
+  const base = (fit && cut!==null) ? inpaintPlate(S,U,V,bw,bh,Hp,bright,cut) : null;
+  let bL=meanL; if(base){ let t=0,c=0; for(let k=0;k<bw*bh;k++) if(base.inq[k]){ t+=0.299*base.o[k*3]+0.587*base.o[k*3+1]+0.114*base.o[k*3+2]; c++; } if(c) bL=t/c; }
+
+  // 4) 描く（縁は1ピクセル分なめらかに）
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){
+    const k=y*bw+x, u=U[k], v=V[k];
+    const ex=Math.min(u-ix,1-ix-u)*Wp, ey=Math.min(v-iy,1-iy-v)*Hp;
+    let a=Math.min(ex,ey)+0.5; if(a<=0) continue; if(a>1) a=1;
+    const g=nz(bx+x,by+y)*sigma;
+    let r,gg,b;
+    // 素の板の色（埋めた所だけ写真の粒を足す）
+    let c0,c1,c2;
+    if(base && base.inq[k]){ const gn=g; c0=base.o[k*3]+gn; c1=base.o[k*3+1]+gn; c2=base.o[k*3+2]+gn; }
+    else { c0=fitAt(0,u,v)+g; c1=fitAt(1,u,v)+g; c2=fitAt(2,u,v)+g; }
+    if(tex){
+      const tx=Math.min(tex.w-1.001,Math.max(0,u*(tex.w-1))), ty=Math.min(tex.h-1.001,Math.max(0,v*(tex.h-1)));
+      const x0=tx|0,y0=ty|0,fx=tx-x0,fy=ty-y0, i00=(y0*tex.w+x0)*4, i10=i00+4, i01=i00+tex.w*4, i11=i01+4, T=tex.d;
+      const sm=c=>(T[i00+c]*(1-fx)+T[i10+c]*fx)*(1-fy)+(T[i01+c]*(1-fx)+T[i11+c]*fx)*fy;
+      a*=sm(3)/255; if(a<=0) continue;
+      r=sm(0)*c0/tb[0]; gg=sm(1)*c1/tb[1]; b=sm(2)*c2/tb[2];
+    } else if(cf.spoit){
+      const m=(0.299*c0+0.587*c1+0.114*c2)/(base?bL:meanL); r=cf.spoit[0]*m; gg=cf.spoit[1]*m; b=cf.spoit[2]*m;
+    } else { r=c0; gg=c1; b=c2; }
+    const i=k*4;
+    D[i]=S[i]*(1-a)+r*a; D[i+1]=S[i+1]*(1-a)+gg*a; D[i+2]=S[i+2]*(1-a)+b*a;
+  }
+  P.box={x:bx,y:by,w:bw,h:bh}; P.img=dst; P.info=bgInfo;
+}
+function paintKind(){
+  const P = cur>=0 ? plates[cur] : plates[plates.length-1];
+  const rgb = (P && P.swatch) ? P.swatch.map(v=>Math.max(0,Math.min(255,v|0))) : PLATE_BG;
+  const key = rgb.join(',');
+  if(paintKind.k===key) return; paintKind.k=key;
+  const d=window.devicePixelRatio||1;
+  document.querySelectorAll('#kind button').forEach(b=>{
+    const c=b.querySelector('canvas'); if(!c) return;
+    const w=Math.round(96*d), h=Math.round(48*d); c.width=w; c.height=h;
+    const g=c.getContext('2d'); const k=b.dataset.k;
+    if(k==='fill') plateBase(g,w,h,'rgb('+key+')');
+    else { const keep=PLATE_BG.slice(); PLATE_BG.splice(0,3,...rgb); try{ drawPlate(g,w,h,WORDS[+k],STYLES.strong); } finally { PLATE_BG.splice(0,3,...keep); } }
+  });
+}
+function setSwatch(rgb){ $('#swatch').style.background=`rgb(${rgb.map(v=>Math.max(0,Math.min(255,v|0))).join(',')})`; }
+
+let pending=false;
+function refresh(){ if(cur>=0) plates[cur].dirty=true; if(pending) return; pending=true; requestAnimationFrame(()=>{ pending=false; compose(); draw(); }); }
+
+/* ---------- 写真を読む ---------- */
+$('#file').addEventListener('change', async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  let bmp;
+  try{ bmp=await createImageBitmap(f,{imageOrientation:'from-image'}); }
+  catch{ bmp=await new Promise((ok,ng)=>{const im=new Image(); im.onload=()=>ok(im); im.onerror=ng; im.src=URL.createObjectURL(f);}); }
+  loadImage(bmp);
+});
+function loadImage(bmp){
+  const k=Math.min(1,MAXSIDE/Math.max(bmp.width,bmp.height));
+  orig=document.createElement('canvas'); orig.width=Math.round(bmp.width*k); orig.height=Math.round(bmp.height*k);
+  octxO=orig.getContext('2d',{willReadFrequently:true}); octxO.drawImage(bmp,0,0,orig.width,orig.height);
+  out=document.createElement('canvas'); out.width=orig.width; out.height=orig.height;
+  octx=out.getContext('2d',{willReadFrequently:true}); octx.drawImage(orig,0,0);
+  plates=[]; staleBoxes=[]; addArmed=false; st.clean=false; setCur(-1); st.spoitArmed=false; $('#spoit').classList.remove('on');
+  fitView(); draw();
+}
+window.__loadBlob = async b => loadImage(await createImageBitmap(b));
+window.__t = { scr:p=>toScr(p), plates:()=>plates.map(P=>P.q.map(q=>[q.x,q.y])), vs:()=>vw.s, fit:()=>fitS(), g:()=>guideRect() };
+
+/* ---------- 指の操作 ---------- */
+const ptrs=new Map(); let drag=null, pinch=null, sel=null, autoMsg='';
+const evPt=e=>{ const r=view.getBoundingClientRect(); return {x:e.clientX-r.left, y:e.clientY-r.top}; };
+function inside(p,q){ let c=false; for(let i=0,j=3;i<4;j=i++){ const a=q[i],b=q[j];
+  if(((a.y>p.y)!==(b.y>p.y)) && (p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)) c=!c; } return c; }
+
+/* ---------- 案B：タップした所からナンバーの板を探す（端末の中だけ・費用なし） ----------
+   板の地（明るい面）を、タップ位置から「似た色で、急な段差のない画素」へ塗り広げ、
+   広がった形の外側の4つの角を取る。文字は地の中の島になるので形には影響しない。 */
+/* */
+const EF={ITER:3, PCT:20, TEND:0.08, FINE_S:1.5, LUMW:1.0, MAXW:110, COARSE:5, TS:[12,26,50]};   // 12-15：段を3つ試すぶん、1段あたりを軽く（物差しで精度を保てる所まで）   // MAXW＝この幅（px）を超える板は縮めて処理
+// 板がガイドより小さく写っていることがある（全体表示から4倍に寄っても1/4ほど＝12-15 正面4台）→ 板の大きさを何通りか仮定して、縁がいちばんはっきり合うものを採る
+EF.SCALES=[1,0.5,0.28,0.16,0.09]; EF.SCALES_IN=[2.6,1.7,1,0.6]; EF.SMALLR=0.6; EF.AR=[0,99]; EF.MININ=0.25; EF.WEAK=15; EF.AGREE=0.08;   // 横縦比で絞るのは不可（正解の板が斜めで 0.8〜5.0＝12-15 実測）   // 0.16・0.09＝12-15 駐車場の写真（寄っても板が枠の7%）
+function edgeQuadMulti(ip, g){
+  if(!g){ const gw=orig.width*0.09; g={w:gw,h:gw/2}; }
+  // 縁の強さだけで選ぶと、背景との差が大きい車体（ナンバーを含む）が勝つ（12-15 正面4台）→ 十分に強い候補（最強の SMALLR 倍以上）のうち一番小さいもの
+  const all=[];
+  // 自分で大きく寄せたとき（自動で寄る倍率の1.3倍超）は、板が枠より大きく写っていることが多い（12-15 iPhone：枠の2.5倍で文字の切れ端を囲んだ）
+  // → 枠より大きい板も試し、外側（一番大きい強い候補）を採る＝外から追い込む。広すぎたら中をタップで次に小さい候補へ
+  const zin = typeof fitS==='function' && vw.s > fitS()*ZOOM_STEP*1.3;
+  const SC = zin ? EF.SCALES_IN : EF.SCALES;
+  for(const k of SC){ const q=edgeQuad(ip,{w:g.w*k,h:g.h*k}); if(q) all.push(q); }
+  edgeQuadMulti.unclear=false;
+  if(!all.length) return null;
+  const mx=Math.max(...all.map(q=>q.s)), area=q=>Math.abs((q[0].x*q[1].y-q[1].x*q[0].y)+(q[1].x*q[2].y-q[2].x*q[1].y)+(q[2].x*q[3].y-q[3].x*q[2].y)+(q[3].x*q[0].y-q[0].x*q[3].y))/2;
+
+  // ＝ナンバーの形（横長）でないもの・自分で寄せたのに枠の EF.MININ 倍より小さいもの（文字の切れ端）は候補から外す。残らなければガイドの四角
+  const L=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const shape=q=>{ const w=(L(q[0],q[1])+L(q[3],q[2]))/2, h=(L(q[0],q[3])+L(q[1],q[2]))/2; return h>0 ? w/h : 0; };
+  const gA=g.w*g.h;
+  const ok=all.filter(q=>q.s>=mx*EF.SMALLR && shape(q)>=EF.AR[0] && shape(q)<=EF.AR[1] && (!zin || area(q)>=gA*EF.MININ));
+  if(!ok.length){ edgeQuadMulti.unclear=true; return null; }
+  ok.sort((a,b)=>area(b)-area(a));
+  window.__lastC={gA:Math.round(gA),all:all.map(q=>[Math.round(area(q)),Math.round(q.s)])};
+
+  if(mx<EF.WEAK){ edgeQuadMulti.unclear=true; return null; }
+  // 大きさを変えて探しても同じ枠に落ちる（面積の差 EF.AGREE 以内の候補がほかにもある）＝確からしい → そちらを優先（一つだけ小さく外れた枠＝文字や縁取りの切れ端を避ける）
+  if(!zin){ const ag=ok.filter(q=>all.some(o=>o!==q && Math.abs(area(o)-area(q))<=area(q)*EF.AGREE)); if(ag.length){ ok.length=0; ok.push(...ag); } }
+  if(!zin) ok.reverse();   // 自動で寄った段階では小さい順（引きの写真で車体を取らない・測定で上）
+
+
+  const r=ok[0]; r.alts=ok; return r;
+}
+function edgeQuad(ip, g){
+  const W=orig.width, H=orig.height;
+  if(!g){ const gw=W*0.09; g={w:gw,h:gw/2}; }
+  const gw0=g.w, R=Math.max(gw0*1.4, gw0/2*2.4);
+  const x0=Math.max(0,Math.trunc(ip.x-R)), y0=Math.max(0,Math.trunc(ip.y-R));
+  const x1=Math.min(W,Math.trunc(ip.x+R)), y1=Math.min(H,Math.trunc(ip.y+R));
+  if(x1-x0<20||y1-y0<20) return null;
+  // 大きく写った板は縮めて処理する（時間は範囲の面積に比例＝幅1000pxの板で6秒かかった・12-15）
+  const z=Math.min(1, EF.MAXW/gw0), gw=gw0*z, gh=gw/2;
+  const w=Math.max(1,Math.round((x1-x0)*z)), h=Math.max(1,Math.round((y1-y0)*z));
+  let d;
+  if(z<1){ const cv=document.createElement('canvas'); cv.width=w; cv.height=h; const cx2=cv.getContext('2d',{willReadFrequently:true});
+    cx2.imageSmoothingQuality='high'; cx2.drawImage(octxO.canvas,x0,y0,x1-x0,y1-y0,0,0,w,h); d=cx2.getImageData(0,0,w,h).data; }
+  else d=octxO.getImageData(x0,y0,w,h).data;
+  const lx=(ip.x-x0)*z, ly=(ip.y-y0)*z;
+  const LUM=new Float32Array(w*h); for(let k=0;k<w*h;k++) LUM[k]=d[k*4]*0.299+d[k*4+1]*0.587+d[k*4+2]*0.114;
+  // ① 地の色の候補
+  const seeds=[]; {
+    const rr=Math.max(4,Math.round(gh*0.25)), cx=Math.trunc(lx), cy=Math.trunc(ly), idx=[];
+    for(let y=Math.max(0,cy-rr);y<Math.min(h,cy+rr);y++)for(let x=Math.max(0,cx-rr);x<Math.min(w,cx+rr);x++) idx.push(y*w+x);
+    if(!idx.length) return null;
+    const Lq=idx.map(k=>Math.trunc(LUM[k])), hist=new Float64Array(256); for(const v of Lq) hist[v]++;
+    // 大津の方法（cv2 と同じく「その値より大きい」が明るい群）
+    let tot=Lq.length, sAll=0; for(let i=0;i<256;i++) sAll+=i*hist[i];
+    let wB=0,sB=0,best=-1,th=0; for(let t=0;t<256;t++){ wB+=hist[t]; if(!wB) continue; const wF=tot-wB; if(!wF) break; sB+=t*hist[t];
+      const mB=sB/wB, mF=(sAll-sB)/wF, v=wB*wF*(mB-mF)*(mB-mF); if(v>best){best=v;th=t;} }
+    const med=a=>{ a.sort((p,q)=>p-q); const n=a.length; return n%2?a[n>>1]:(a[n/2-1]+a[n/2])/2; };
+    for(const hi of [true,false]){ const sel=idx.filter((k,j)=>hi?Lq[j]>th:Lq[j]<=th);
+      if(sel.length>=0.15*idx.length) seeds.push([0,1,2].map(c=>med(sel.map(k=>d[k*4+c])))); }
+  }
+  // 両線形の取り出し（範囲の外は端に寄せる）
+  const smp=(M,x,y)=>{ x=Math.min(Math.max(x,0),w-1.001); y=Math.min(Math.max(y,0),h-1.001);
+    const xi=x|0, yi=y|0, fx=x-xi, fy=y-yi, k=yi*w+xi;
+    return M[k]*(1-fx)*(1-fy)+M[k+1]*fx*(1-fy)+M[k+w]*(1-fx)*fy+M[k+w+1]*fx*fy; };
+  const pctl=(a,p)=>{ a.sort((x,y)=>x-y); const r=(a.length-1)*p/100, i=Math.floor(r), f=r-i; return i+1<a.length?a[i]*(1-f)+a[i+1]*f:a[i]; };
+  const qd=q=>[(Math.hypot(q[1][0]-q[0][0],q[1][1]-q[0][1])+Math.hypot(q[2][0]-q[3][0],q[2][1]-q[3][1]))/2,
+               (Math.hypot(q[3][0]-q[0][0],q[3][1]-q[0][1])+Math.hypot(q[2][0]-q[1][0],q[2][1]-q[1][1]))/2];
+  const isect=(l1,l2)=>{ const [p,dv]=l1,[r,e]=l2, den=dv[0]*e[1]-dv[1]*e[0]; if(Math.abs(den)<1e-9) return null;
+    const t=((r[0]-p[0])*e[1]-(r[1]-p[1])*e[0])/den; return [p[0]+dv[0]*t, p[1]+dv[1]*t]; };
+  const qOfL=L=>{ const o=[]; for(let i=0;i<4;i++){ const p=isect(L[(i+3)%4],L[i]); if(!p) return null; o.push(p); } return o; };
+  const sane=q=>{ const cr=[]; for(let i=0;i<4;i++){ const a=q[(i+3)%4], b=q[i], c=q[(i+1)%4];
+      const u=[a[0]-b[0],a[1]-b[1]], v=[c[0]-b[0],c[1]-b[1]]; cr.push(u[0]*v[1]-u[1]*v[0]);
+      if(Math.abs((u[0]*v[0]+u[1]*v[1])/(Math.hypot(...u)*Math.hypot(...v)+1e-9))>0.71) return false; }
+    if(!(cr.every(x=>x>0)||cr.every(x=>x<0))) return false;
+    const Ls=[0,1,2,3].map(i=>Math.hypot(q[(i+1)%4][0]-q[i][0],q[(i+1)%4][1]-q[i][1])), sr=(a,b)=>Math.min(a,b)/Math.max(a,b,1e-9);
+    return sr(Ls[0],Ls[2])>=0.6 && sr(Ls[1],Ls[3])>=0.5; };
+  const inQ=(q,x,y)=>{ let c=false; for(let i=0,j=3;i<4;j=i++){ const a=q[i],b=q[j];
+    if(((a[1]>y)!==(b[1]>y)) && (x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])) c=!c; } return c; };
+  const cands=[];
+  for(const sc of seeds){
+    const D=new Float32Array(w*h);
+    for(let k=0;k<w*h;k++){ const a=d[k*4]-sc[0], b=d[k*4+1]-sc[1], c=d[k*4+2]-sc[2]; D[k]=Math.min(Math.sqrt(a*a+b*b+c*c),120); }
+    // ③ 辺の当てはめ
+    const sideScore=(A,v,n,ts,o0,o1,s)=>{ const g2=Math.max(1,s*0.5), out=new Float64Array(o0.length*o1.length), buf=new Array(ts.length);
+      for(let i=0;i<o0.length;i++)for(let j=0;j<o1.length;j++){
+        for(let k=0;k<ts.length;k++){ const t=ts[k], dd=o0[i]*(1-t)+o1[j]*t, px=A[0]+v[0]*t+n[0]*dd, py=A[1]+v[1]*t+n[1]*dd;
+          let val=smp(D,px+n[0]*s,py+n[1]*s)-smp(D,px-n[0]*s,py-n[1]*s);
+          if(EF.LUMW) val+=EF.LUMW*Math.abs(smp(LUM,px+n[0]*g2,py+n[1]*g2)-smp(LUM,px-n[0]*g2,py-n[1]*g2));
+          buf[k]=val; }
+        out[i*o1.length+j]=pctl(buf,EF.PCT); }
+      return out; };
+    const refineSide=(q,i,rng,s)=>{
+      const A=q[i], B=q[(i+1)%4], v=[B[0]-A[0],B[1]-A[1]], ln=Math.hypot(...v);
+      if(ln<4) return [A,B,-1e9];
+      const c=[(q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4];
+      let n=[v[1]/ln,-v[0]/ln]; if(((A[0]+B[0])/2-c[0])*n[0]+((A[1]+B[1])/2-c[1])*n[1]<0) n=[-n[0],-n[1]];
+      const nt=Math.trunc(Math.min(40,Math.max(12,ln/3))), ts=[]; for(let k=0;k<nt;k++) ts.push(EF.TEND+(1-2*EF.TEND)*(nt>1?k/(nt-1):0));
+      const st=Math.max(1,rng/EF.COARSE), offs=[]; for(let o=-rng;o<rng+0.01;o+=st) offs.push(o);
+      let sc1=sideScore(A,v,n,ts,offs,offs,s), bk=0; for(let k=1;k<sc1.length;k++) if(sc1[k]>sc1[bk]) bk=k;
+      const a=offs[Math.floor(bk/offs.length)], b=offs[bk%offs.length];
+      const f=[]; for(let o=-st;o<st+0.01;o+=0.5) f.push(o);
+      const sc2=sideScore(A,v,n,ts,f.map(x=>a+x),f.map(x=>b+x),EF.FINE_S||s);
+      let m=-1e18; for(const x of sc2) if(x>m) m=x;
+      const thr=m-Math.max(0.5,Math.abs(m)*0.02); let si=0,sj=0,cnt=0;
+      for(let i2=0;i2<f.length;i2++)for(let j2=0;j2<f.length;j2++) if(sc2[i2*f.length+j2]>=thr){ si+=f[i2]; sj+=f[j2]; cnt++; }
+      const da=a+si/cnt, db=b+sj/cnt;
+      return [[A[0]+n[0]*da,A[1]+n[1]*da],[B[0]+n[0]*db,B[1]+n[1]*db],m]; };
+    const refine=(q,Hh)=>{ let best=null;
+      for(let k=0;k<EF.ITER;k++){ const rng=Math.max(3,Hh*(k===0?0.35:0.12)), s=Math.max(1.5,Hh*0.05), L=[], scs=[];
+        for(let i=0;i<4;i++){ const [A2,B2,sv]=refineSide(q,i,rng,s); L.push([A2,[B2[0]-A2[0],B2[1]-A2[1]]]); scs.push(sv); }
+        const q2=qOfL(L); if(!q2) break; q=q2; best=Math.min(...scs); }
+      return [q,best]; };
+    // ② 初めの四角
+    const inits=[0.75,1,1.35].map(a=>[[lx-a*gw/2,ly-a*gh/2],[lx+a*gw/2,ly-a*gh/2],[lx+a*gw/2,ly+a*gh/2],[lx-a*gw/2,ly+a*gh/2]]);
+    const rc0=Math.max(1,Math.round(gh*0.1)), rwin=Math.max(3,Math.trunc(gh*0.15)), tx=Math.trunc(lx), ty=Math.trunc(ly);
+    for(const T of EF.TS) for(const rc of [0,rc0]){
+      let m=new Uint8Array(w*h); for(let k=0;k<w*h;k++) m[k]=D[k]<T?1:0;
+      if(rc) m=erode(dilate(m,w,h,rc),w,h,rc);
+      // タップの近くでいちばん多いひと続き
+      const lab=new Int32Array(w*h); let nl=0; const cnt=[0];
+      for(let k0=0;k0<w*h;k0++){ if(!m[k0]||lab[k0]) continue; nl++; let c=0; const stk=[k0]; lab[k0]=nl;
+        while(stk.length){ const k=stk.pop(); c++; const x=k%w, y=(k/w)|0;
+          if(x+1<w&&m[k+1]&&!lab[k+1]){lab[k+1]=nl;stk.push(k+1);} if(x>0&&m[k-1]&&!lab[k-1]){lab[k-1]=nl;stk.push(k-1);}
+          if(y+1<h&&m[k+w]&&!lab[k+w]){lab[k+w]=nl;stk.push(k+w);} if(y>0&&m[k-w]&&!lab[k-w]){lab[k-w]=nl;stk.push(k-w);} }
+        cnt.push(c); }
+      const vote=new Map();
+      for(let y=Math.max(0,ty-rwin);y<Math.min(h,ty+rwin);y++)for(let x=Math.max(0,tx-rwin);x<Math.min(w,tx+rwin);x++){ const l=lab[y*w+x]; if(l) vote.set(l,(vote.get(l)||0)+1); }
+      if(!vote.size) continue;
+      let bl=0,bv=-1; for(const [l,v] of [...vote.entries()].sort((a,b)=>a[0]-b[0])) if(v>bv){bv=v;bl=l;}
+      if(cnt[bl]>gw*gh*2.5) continue;
+      const comp=new Uint8Array(w*h); for(let k=0;k<w*h;k++) comp[k]=lab[k]===bl?1:0;
+      const f=fillHoles({m:comp},w,h); if(f.n<gw*gh*0.08) continue;
+      let e=[[1e9,null],[-1e9,null],[-1e9,null],[-1e9,null]];
+      for(let k=0;k<w*h;k++){ if(!f.m[k]) continue; const x=k%w, y=(k/w)|0;
+        if(x+y<e[0][0]) e[0]=[x+y,[x,y]]; if(x-y>e[1][0]) e[1]=[x-y,[x,y]]; if(x+y>e[2][0]) e[2]=[x+y,[x,y]]; if(y-x>e[3][0]) e[3]=[y-x,[x,y]]; }
+      inits.push(e.map(z=>z[1]));
+    }
+    for(const q0 of inits){
+      const [W0,H0]=qd(q0); if(H0<4||W0<6) continue;
+      const [q,s]=refine(q0,H0); if(!q||s===null) continue;
+      const [Wq,Hq]=qd(q), ar=Wq/Math.max(Hq,1);
+      const ok=s>6 && inQ(q,lx,ly) && sane(q) && ar>0.7 && ar<4 && Wq>gw*0.3 && Wq<gw*1.8 && Hq>5;
+      if(window.__dbg) window.__dbg.push({ok,s:+s.toFixed(1),ar:+ar.toFixed(2),W:Math.round(Wq)});
+      if(ok) cands.push([s,q]);
+    }
+  }
+  if(!cands.length) return null;
+  let bq=cands[0]; for(const c of cands) if(c[0]>bq[0]) bq=c;
+  const rq=bq[1].map(p=>({x:p[0]/z+x0, y:p[1]/z+y0})); rq.s=bq[0]; return rq;
+}
+function autoQuad(ip, g){
+  if(window.__EDGE!==false){ const eq=edgeQuadMulti(ip,g); if(eq||window.__EDGE_ONLY||edgeQuadMulti.unclear) return eq; }   // はっきりしない＝旧方式で当て推量もしない   // 新方式で見つからないときだけ旧方式
+  const W=orig.width, H=orig.height;
+  // g＝ガイドの枠の大きさ（画像の画素）＝板はこのくらい、という手がかり（無ければ写真の幅の9%）
+  if(!g){ const gw=W*0.09; g={w:gw,h:gw/2}; }
+  const R=Math.round(Math.max(g.w*1.4, g.h*2.4));
+  const x0=Math.max(0,Math.round(ip.x-R)), y0=Math.max(0,Math.round(ip.y-R));
+  const x1=Math.min(W,Math.round(ip.x+R)), y1=Math.min(H,Math.round(ip.y+R));
+  const w=x1-x0, h=y1-y0; if(w<20||h<20) return null;
+  const d=octxO.getImageData(x0,y0,w,h).data;
+  const L=i=>d[i*4]*0.299+d[i*4+1]*0.587+d[i*4+2]*0.114;
+  // 地の色＝タップの周りの明るいほう4割の中央値（文字の上をタップしても地の色になる）
+  const cx=Math.round(ip.x)-x0, cy=Math.round(ip.y)-y0, rr=Math.max(4,Math.round(g.h*0.12));
+  const cand=[];
+  for(let y=Math.max(0,cy-rr);y<Math.min(h,cy+rr);y++)for(let x=Math.max(0,cx-rr);x<Math.min(w,cx+rr);x++) cand.push(y*w+x);
+  if(!cand.length) return null;
+  cand.sort((a,b)=>L(b)-L(a));
+  const top=cand.slice(0,Math.max(1,Math.round(cand.length*0.4)));
+  const sc=[0,1,2].map(c=>{ const v=top.map(k=>d[k*4+c]).sort((a,b)=>a-b); return v[v.length>>1]; });
+  const seed=top[top.length>>1];
+  const dist2=new Float32Array(w*h);
+  for(let k=0;k<w*h;k++){ const a=d[k*4]-sc[0], b=d[k*4+1]-sc[1], c=d[k*4+2]-sc[2]; dist2[k]=a*a+b*b+c*c; }
+  // 色の近さの基準 × 穴埋めの太さ を厳しいほうから試し、板らしい四角のうち一番大きいものを採る
+  const cands=[];
+  for(const T of [12,16,22,28,36,46]){
+    let leakedAll=true;
+    // rc＝文字の線を埋める太さ（0＝埋めない）。小さく写った板は文字の線が地を細切れにするため（12-14 元写真）
+    for(const rc of [0, Math.max(1,Math.round(g.h*0.1))]){
+      let m=new Uint8Array(w*h); for(let k=0;k<w*h;k++) m[k]=dist2[k]<T*T?1:0;
+      if(rc) m=erode(dilate(m,w,h,rc),w,h,rc);
+      let r=component(m,w,h,top,cx,cy,g.w*g.h*2.2);
+      if(window.__dbg && (!r||r==='none')) window.__dbg.push({T,r:r||'leak'});
+      if(!r) continue;
+      leakedAll=false;
+      if(r==='none') continue;
+      r=fillHoles(r,w,h);
+      const q=quadOf(r.m,w,h,x0,y0); if(!q) continue;
+      const Wq=(dist(q[0],q[1])+dist(q[3],q[2]))/2, Hq=(dist(q[0],q[3])+dist(q[1],q[2]))/2, ar=Wq/Math.max(1,Hq);
+      const qa=Math.abs((q[0].x*q[1].y-q[1].x*q[0].y)+(q[1].x*q[2].y-q[2].x*q[1].y)+(q[2].x*q[3].y-q[3].x*q[2].y)+(q[3].x*q[0].y-q[0].x*q[3].y))/2;
+      const rect=r.n/Math.max(1,qa);
+      // 日本のナンバーは横÷縦≒2（斜めから撮っても1.3〜3.6）・中身がよく詰まった四角だけを採る
+      if(window.__dbg) window.__dbg.push({T,rc,n:r.n,Wq:Math.round(Wq),Hq:Math.round(Hq),ar:+ar.toFixed(2),rect:+rect.toFixed(2)});
+      // 向かい合う辺の長さがそろう（斜めから撮っても上下0.7・左右0.6以上）＝片側へ漏れて膨らんだ形を捨てる
+      const sr=(a,b)=>Math.min(a,b)/Math.max(a,b,1e-6), par=sr(dist(q[0],q[1]),dist(q[3],q[2]))>=0.7 && sr(dist(q[0],q[3]),dist(q[1],q[2]))>=0.6;
+      // 横÷縦は 1.0〜3.6（強い斜めから撮った板は見かけが1.0近くまで縮む＝12-14 実機）
+      if(ar>0.7 && ar<3.6 && Hq>=8 && rect>0.7 && rect<1.15 && par && sizeOK(Wq,Hq,g,0.3)) cands.push({q,n:r.n,rect,es:edgeStrength(q,sc)});
+    }
+    if(leakedAll) break;   // これ以上ゆるめても漏れるだけ
+  }
+  // 十分大きい候補（一番大きいものの55%以上）のうち、一番よく詰まった四角（漏れた形は角が欠けて詰まりが落ちる）
+  if(!cands.length) return null;
+  // 候補は「4辺すべてに縁の段差があるか」で選ぶ（いちばん弱い辺の強さが最大のもの）＝漏れた形は1辺が車体の上に来て段差が消える
+  const best=cands.slice().sort((a,b)=>b.es-a.es)[0].q;
+  if(window.__dbg) window.__dbg.push({cands:cands.map(c=>[c.n,+c.rect.toFixed(3),Math.round(c.es)])});
+  let rq=refineQuad(best, sc); if(!quadSizeOK(rq,g)) rq=best;
+  return growTextRow(rq,sc,g);
+}
+// 板の大きさがガイドに見合うか（ガイドに合わせてもらった前提＝0.5〜1.5倍ほど）
+function sizeOK(Wq,Hq,g,lo){ return Wq>=g.w*Math.max(lo,0.3) && Wq<=g.w*1.6 && Hq>=g.h*0.3 && Hq<=g.h*2.2; }   // 縦は2.2倍まで＝遠くで斜めに写った板はほぼ正方形
+function quadSizeOK(q,g){ const Wq=(dist(q[0],q[1])+dist(q[3],q[2]))/2, Hq=(dist(q[0],q[3])+dist(q[1],q[2]))/2;
+  return sizeOK(Wq,Hq,g,0.4) && Wq/Math.max(1,Hq)>0.7 && Wq/Math.max(1,Hq)<4; }
+// 仕上げ：4辺それぞれを、近くで「内側は地の色・外側は地と違う色」が辺に沿って一番そろう線へ寄せる。
+// 白い車の白い板のように地と車体が近い色だと、色の塊は文字の行で途切れて内側に縮むため（12-14 実機）。
+// 文字の縁は辺に沿って途切れるので、辺に沿った中央値をとれば板の縁だけが残る。
+// 四角の4辺の縁の強さ（辺に沿った「外の色の離れ − 内の色の離れ」の中央値・少しずらした中で最大）のうち、いちばん弱い辺の値
+function edgeStrength(q, sc){
+  const Wq=(dist(q[0],q[1])+dist(q[3],q[2]))/2, Hq=(dist(q[0],q[3])+dist(q[1],q[2]))/2; if(Hq<6) return -1e9;
+  const pad=Math.ceil(Math.max(Wq,Hq)*0.2)+4, xs=q.map(p=>p.x), ys=q.map(p=>p.y);
+  const bx=Math.max(0,Math.floor(Math.min(...xs))-pad), by=Math.max(0,Math.floor(Math.min(...ys))-pad);
+  const bw=Math.min(orig.width,Math.ceil(Math.max(...xs))+pad)-bx, bh=Math.min(orig.height,Math.ceil(Math.max(...ys))+pad)-by;
+  if(bw<4||bh<4) return -1e9;
+  const d=octxO.getImageData(bx,by,bw,bh).data;
+  const cd=(x,y)=>{ const ix=Math.round(x)-bx, iy=Math.round(y)-by; if(ix<0||iy<0||ix>=bw||iy>=bh) return -1;
+    const k=(iy*bw+ix)*4, a=d[k]-sc[0], b=d[k+1]-sc[1], c=d[k+2]-sc[2]; return Math.sqrt(a*a+b*b+c*c); };
+  const e=Math.max(1.5,Hq*0.04), NS=21; let worst=1e9;
+  for(let i=0;i<4;i++){ const A=q[i], B=q[(i+1)%4], len=dist(A,B); if(len<4) return -1e9;
+    const nx=(B.y-A.y)/len, ny=-(B.x-A.x)/len, span=(i%2===0)?Hq:Wq; let best=-1e9;
+    for(let o=-0.1*span;o<=0.1*span;o+=Math.max(0.5,Hq*0.02)){ const v=[];
+      for(let s=0;s<NS;s++){ const t=0.15+0.7*s/(NS-1), x=A.x+(B.x-A.x)*t+nx*o, y=A.y+(B.y-A.y)*t+ny*o;
+        const di=cd(x-nx*e,y-ny*e), dq=cd(x+nx*e,y+ny*e); if(di<0||dq<0){ v.length=0; break; } v.push(dq-di); }
+      if(v.length){ v.sort((a,b)=>a-b); best=Math.max(best,v[NS>>1]); } }
+    worst=Math.min(worst,best); }
+  return worst;
+}
+// 上の辺のすぐ外に文字の行（地名・分類番号）が残っていたら、その行を越えるまで上の辺を外へ出す
+//（白い板と薄い色の車体は縁の差がほとんど無く、上の段の小さい文字だけが外に取り残される＝12-14 水色の斜めの板）
+function growTextRow(q, sc, g){
+  const A=q[0], B=q[1], L=q[3], R=q[2]; if(dist(A,B)<8) return q;
+  const ul={x:A.x-L.x, y:A.y-L.y}, ur={x:B.x-R.x, y:B.y-R.y}; const nl=Math.hypot(ul.x,ul.y), nr=Math.hypot(ur.x,ur.y);
+  if(nl<4||nr<4) return q; ul.x/=nl; ul.y/=nl; ur.x/=nr; ur.y/=nr;   // 左右の辺に沿って上へ
+  const Hq=(nl+nr)/2, maxUp=Hq*0.5, NS=40;
+  const pad=Math.ceil(maxUp)+4;
+  const bx=Math.max(0,Math.floor(Math.min(A.x,B.x))-pad), by=Math.max(0,Math.floor(Math.min(A.y,B.y))-pad);
+  const bw=Math.min(orig.width,Math.ceil(Math.max(A.x,B.x))+pad)-bx, bh=Math.min(orig.height,Math.ceil(Math.max(A.y,B.y))+pad)-by;
+  if(bw<4||bh<4) return q;
+  const d=octxO.getImageData(bx,by,bw,bh).data;
+  const cd=(x,y)=>{ const ix=Math.round(x)-bx, iy=Math.round(y)-by; if(ix<0||iy<0||ix>=bw||iy>=bh) return -1;
+    const k=(iy*bw+ix)*4, a=d[k]-sc[0], b=d[k+1]-sc[1], c=d[k+2]-sc[2]; return Math.sqrt(a*a+b*b+c*c); };
+  // 1px ごとの帯：暗い点（地色から90超）と明るい点（60未満＝板の地・薄い色の車体）の割合
+  const row=o=>{ let dark=0,near=0,n=0;
+    for(let s=0;s<NS;s++){ const t=0.08+0.84*s/(NS-1);
+      const x=A.x+(B.x-A.x)*t+(ul.x*(1-t)+ur.x*t)*o, y=A.y+(B.y-A.y)*t+(ul.y*(1-t)+ur.y*t)*o, v=cd(x,y); if(v<0) return null;
+      n++; if(v>90) dark++; else if(v<60) near++; }
+    return {dark:dark/n, near:near/n}; };
+  let last=0, gap=0, found=false; const dbg=[];
+  for(let o=1;o<=maxUp;o+=1){ const r=row(o); if(!r) break; dbg.push([o,+r.dark.toFixed(2),+r.near.toFixed(2)]);
+    const text=r.dark>=0.04 && r.dark<=0.55 && r.near>=0.3;          // 地の上に文字が乗っている行（文字のにじみは中間の色になる）
+    const plain=r.dark<0.02 && r.near>=0.85;                          // 文字のすき間（または板の外の車体）
+    if(text){ last=o; gap=0; found=true; } else if(plain){ gap++; if(gap>Hq*0.12) break; } else break; }
+  if(window.__dbg) window.__dbg.push({grow:found?Math.round(last):0, rows:dbg.slice(0,40)});
+  if(!found) return q;
+  const o=last+Hq*0.06;                                               // 文字の上の余白ぶん少し足す
+  const nq=q.slice(); nq[0]={x:A.x+ul.x*o, y:A.y+ul.y*o}; nq[1]={x:B.x+ur.x*o, y:B.y+ur.y*o};
+  // 伸ばしすぎの歯止め：高さは枠の1.8倍まで・横÷縦は0.75より横長（小さく斜めに写った板はほぼ正方形に見える）（幅の下限はもとの形で済んでいるので見ない）
+  const W2=(dist(nq[0],nq[1])+dist(nq[3],nq[2]))/2, H2=(dist(nq[0],nq[3])+dist(nq[1],nq[2]))/2;
+  return (H2<=g.h*2.2 && W2/H2>0.7)?nq:q;
+}
+function refineQuad(q, sc){
+  if(window.__dbg) window.__dbg.push({q0:q.map(p=>[Math.round(p.x),Math.round(p.y)])});
+  const Wq=(dist(q[0],q[1])+dist(q[3],q[2]))/2, Hq=(dist(q[0],q[3])+dist(q[1],q[2]))/2;
+  if(Hq<6) return q;
+  const pad=Math.ceil(Math.max(Wq,Hq)*0.45)+4;
+  const xs=q.map(p=>p.x), ys=q.map(p=>p.y);
+  const bx=Math.max(0,Math.floor(Math.min(...xs))-pad), by=Math.max(0,Math.floor(Math.min(...ys))-pad);
+  const bw=Math.min(orig.width,Math.ceil(Math.max(...xs))+pad)-bx, bh=Math.min(orig.height,Math.ceil(Math.max(...ys))+pad)-by;
+  if(bw<4||bh<4) return q;
+  const d=octxO.getImageData(bx,by,bw,bh).data;
+  const cd=(x,y)=>{ const ix=Math.round(x)-bx, iy=Math.round(y)-by; if(ix<0||iy<0||ix>=bw||iy>=bh) return -1;
+    const k=(iy*bw+ix)*4, a=d[k]-sc[0], b=d[k+1]-sc[1], c=d[k+2]-sc[2]; return Math.sqrt(a*a+b*b+c*c); };
+  const e=Math.max(1.5,Hq*0.04), NS=31, lines=[];
+  // 下と右の辺を先に決め、上と左はそれとほぼ平行に限る＝板の上に乗った照明の影（水色）・車体と差の小さい左の縁（白）に沿って傾かない
+  for(const i of [2,0,1,3]){
+    const A=q[i], B=q[(i+1)%4], len=dist(A,B); if(len<4){ lines[i]=[A,B]; continue; }
+    const nx=(B.y-A.y)/len, ny=-(B.x-A.x)/len;            // 外向きの法線（四隅は時計回り）
+    const horiz=(i%2===0), span=horiz?Hq:Wq;
+    const lo=-(horiz?0.2:0.1)*span, hi=(horiz?0.7:0.2)*span, step=Math.max(0.5,Hq*0.02), tilt=len*0.3;
+    const P=(t,o)=>[A.x+(B.x-A.x)*t+nx*o, A.y+(B.y-A.y)*t+ny*o];
+    const score=(oa,ob)=>{ const v=[];
+      for(let s=0;s<NS;s++){ const t=0.15+0.7*s/(NS-1), o=oa*(1-t)+ob*t, [x,y]=P(t,o);
+        const din=cd(x-nx*e,y-ny*e), dout=cd(x+nx*e,y+ny*e); if(din<0||dout<0) return -1e9; v.push(dout-din); }
+      v.sort((a,b)=>a-b); return v[NS>>1]; };
+    // 歯止め：外へ広げる途中に「辺に沿ってほぼ全部が濃い帯」（板の下の影など）があれば越えない／
+    // 内へ縮める途中に「辺に沿って半分以上が板の地そのもの」の帯があれば削らない（文字の行へ吸われない）
+    const stripOK=(oa,ob)=>{ const mo=Math.max(Math.abs(oa),Math.abs(ob)); if(mo<1.5) return true;
+      for(let r=0.5; r<mo-0.5; r+=1){ let far=0,near=0,nOut=0,nIn=0;
+        for(let s=0;s<NS;s+=2){ const t=0.15+0.7*s/(NS-1), o=oa*(1-t)+ob*t; if(Math.abs(o)-0.5<=r) continue;
+          const [x,y]=P(t,Math.sign(o)*r), dd=cd(x,y); if(dd<0) continue;
+          if(o>0){ nOut++; if(dd>90) far++; } else { nIn++; if(dd<16) near++; } }
+        if(nOut>=4 && far/nOut>=0.7) return false;
+        if(nIn>=4 && near/nIn>=0.5) return false; }
+      return true; };
+    const cands=[]; let smax=-1e9;
+    for(let oa=lo;oa<=hi;oa+=step) for(let ob=Math.max(lo,oa-tilt);ob<=Math.min(hi,oa+tilt);ob+=step){
+      // 向かいの辺（上なら下・左なら右）とほぼ平行に限る：上下は5°・左右は8°（左右は斜めから撮ると開くため少し広く）
+      const opp=i===0?lines[2]:i===3?lines[1]:null;
+      if(opp){ const [p,p2]=opp, a1=Math.atan2(p.y-p2.y,p.x-p2.x),
+          a2=Math.atan2((B.y+ny*ob)-(A.y+ny*oa),(B.x+nx*ob)-(A.x+nx*oa)); let da=Math.abs(a1-a2); if(da>Math.PI) da=2*Math.PI-da;
+        if(da>(i===0?0.087:0.14)) continue; }
+      const s=score(oa,ob); if(s>-1e8 && stripOK(oa,ob)){ cands.push([s,oa,ob]); if(s>smax) smax=s; } }
+    // くっきり度が一番の6割以上ある線のうち、元の位置にいちばん近いもの（板の縁の先にある照明・バンパーの縁へ飛ばない＝水色の斜めの板）
+    let bs=-1e9, ba=0, bb=0, bd=1e9;
+    for(const [s,oa,ob] of cands){ if(s<smax*0.6) continue; const dd=Math.abs(oa)+Math.abs(ob); if(dd<bd-1e-6 || (Math.abs(dd-bd)<1e-6 && s>bs)){ bd=dd; bs=s; ba=oa; bb=ob; } }
+    if(window.__dbg) window.__dbg.push({i,bs:+bs.toFixed(1),ba:+ba.toFixed(1),bb:+bb.toFixed(1)});
+    if(bs<6){ ba=0; bb=0; }                                   // はっきりした縁が無ければ動かさない
+    lines[i]=([{x:A.x+nx*ba,y:A.y+ny*ba},{x:B.x+nx*bb,y:B.y+ny*bb}]);
+  }
+  const cross=(L1,L2)=>{ const [p,p2]=L1,[r,r2]=L2, ax=p2.x-p.x, ay=p2.y-p.y, bx2=r2.x-r.x, by2=r2.y-r.y, den=ax*by2-ay*bx2;
+    if(Math.abs(den)<1e-6) return null; const t=((r.x-p.x)*by2-(r.y-p.y)*bx2)/den; return {x:p.x+ax*t,y:p.y+ay*t}; };
+  const out=[]; for(let i=0;i<4;i++){ const c=cross(lines[(i+3)%4],lines[i]); if(!c) return q; out.push(c); }
+  return out;
+}
+// 文字消し：板の中で「地」の画素だけを手本に、文字の穴を小さい窓から順に平均で埋める（積分画像で速く）
+function inpaintPlate(S,U,V,bw,bh,Hp,bright,cut){
+  const N=bw*bh, inq=new Uint8Array(N), ok=new Uint8Array(N); let hole=new Uint8Array(N);
+  for(let k=0;k<N;k++){ const u=U[k],v=V[k]; if(!(u>=0&&u<=1&&v>=0&&v<=1)) continue; inq[k]=1;
+    const L=S[k*4]*0.299+S[k*4+1]*0.587+S[k*4+2]*0.114; if(bright? L>=cut : L<=cut) ok[k]=1; else hole[k]=1; }
+  hole=dilate(hole,bw,bh,Math.max(1,Math.round(Hp*0.05)));          // 文字のにじみ・浮き出しの影も消す
+  for(let k=0;k<N;k++){ hole[k]&=inq[k]; if(hole[k]) ok[k]=0; }
+  const W1=bw+1, IW=new Float64Array(W1*(bh+1)), IC=[0,1,2].map(()=>new Float64Array(W1*(bh+1)));
+  for(let y=0;y<bh;y++){ let rw=0,r0=0,r1=0,r2=0; for(let x=0;x<bw;x++){ const k=y*bw+x;
+    if(ok[k]){ rw++; r0+=S[k*4]; r1+=S[k*4+1]; r2+=S[k*4+2]; }
+    const a=(y+1)*W1+x+1, b=y*W1+x+1; IW[a]=IW[b]+rw; IC[0][a]=IC[0][b]+r0; IC[1][a]=IC[1][b]+r1; IC[2][a]=IC[2][b]+r2; } }
+  const Q=(I,x0,y0,x1,y1)=>I[y1*W1+x1]-I[y0*W1+x1]-I[y1*W1+x0]+I[y0*W1+x0];
+  const o=new Float32Array(N*3);
+  const R=[1,2,3,5,8,12,18,27,40,60,90,140];
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){ const k=y*bw+x; if(!inq[k]) continue;
+    if(!hole[k]){ o[k*3]=S[k*4]; o[k*3+1]=S[k*4+1]; o[k*3+2]=S[k*4+2]; continue; }
+    for(const r of R){ const x0=Math.max(0,x-r),y0=Math.max(0,y-r),x1=Math.min(bw,x+r+1),y1=Math.min(bh,y+r+1);
+      const w=Q(IW,x0,y0,x1,y1); if(w>=Math.max(3,(x1-x0)*(y1-y0)*0.25) || r===140){ const d=Math.max(1,w);
+        o[k*3]=Q(IC[0],x0,y0,x1,y1)/d; o[k*3+1]=Q(IC[1],x0,y0,x1,y1)/d; o[k*3+2]=Q(IC[2],x0,y0,x1,y1)/d; break; } } }
+  // 文字の形が透けないよう、文字より細かい濃淡はぼかす（映り込み・陰りのような大きな濃淡だけ残す）
+  const rb=Math.max(2,Math.round(Hp*0.16));
+  const JW=new Float64Array(W1*(bh+1)), JC=[0,1,2].map(()=>new Float64Array(W1*(bh+1)));
+  for(let y=0;y<bh;y++){ let rw=0,r0=0,r1=0,r2=0; for(let x=0;x<bw;x++){ const k=y*bw+x;
+    if(inq[k]){ rw++; r0+=o[k*3]; r1+=o[k*3+1]; r2+=o[k*3+2]; }
+    const a=(y+1)*W1+x+1, b=y*W1+x+1; JW[a]=JW[b]+rw; JC[0][a]=JC[0][b]+r0; JC[1][a]=JC[1][b]+r1; JC[2][a]=JC[2][b]+r2; } }
+  const ob=new Float32Array(N*3);
+  for(let y=0;y<bh;y++)for(let x=0;x<bw;x++){ const k=y*bw+x; if(!inq[k]) continue;
+    const x0=Math.max(0,x-rb),y0=Math.max(0,y-rb),x1=Math.min(bw,x+rb+1),y1=Math.min(bh,y+rb+1), d=Math.max(1,Q(JW,x0,y0,x1,y1));
+    ob[k*3]=Q(JC[0],x0,y0,x1,y1)/d; ob[k*3+1]=Q(JC[1],x0,y0,x1,y1)/d; ob[k*3+2]=Q(JC[2],x0,y0,x1,y1)/d; }
+  return {o:ob,inq,hole};
+}
+// 正方形の窓で太らせる／痩せさせる（積分画像で速く）
+function boxSum(m,w,h){ const I=new Int32Array((w+1)*(h+1));
+  for(let y=0;y<h;y++){ let row=0; for(let x=0;x<w;x++){ row+=m[y*w+x]; I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+row; } } return I; }
+function boxQ(I,w,h,x,y,r){ const a=Math.max(0,x-r), b=Math.max(0,y-r), c=Math.min(w,x+r+1), e=Math.min(h,y+r+1);
+  return [I[e*(w+1)+c]-I[b*(w+1)+c]-I[e*(w+1)+a]+I[b*(w+1)+a], (c-a)*(e-b)]; }
+function dilate(m,w,h,r){ const I=boxSum(m,w,h), o=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++) o[y*w+x]=boxQ(I,w,h,x,y,r)[0]>0?1:0; return o; }
+function erode(m,w,h,r){ const I=boxSum(m,w,h), o=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){ const [s,n]=boxQ(I,w,h,x,y,r); o[y*w+x]=s===n?1:0; } return o; }
+// 形の内側の穴（文字）を埋める＝外枠から届かない所は内側
+function fillHoles(r,w,h){
+  const o=r.m, out=new Uint8Array(w*h), st=[];
+  for(let x=0;x<w;x++){ for(const y of [0,h-1]){ const k=y*w+x; if(!o[k]&&!out[k]){out[k]=1;st.push(k);} } }
+  for(let y=0;y<h;y++){ for(const x of [0,w-1]){ const k=y*w+x; if(!o[k]&&!out[k]){out[k]=1;st.push(k);} } }
+  while(st.length){ const k=st.pop(), x=k%w, y=(k/w)|0;
+    for(const j of [x+1<w?k+1:-1, x>0?k-1:-1, y+1<h?k+w:-1, y>0?k-w:-1]) if(j>=0&&!o[j]&&!out[j]){out[j]=1;st.push(j);} }
+  const m=new Uint8Array(w*h); let n=0; for(let k=0;k<w*h;k++){ if(!out[k]){m[k]=1;n++;} }
+  return {m,n};
+}
+// タップ位置を含むひと続きの形（無ければ近くの一番近い所から）
+function component(m,w,h,seed,cx,cy,MAXA){
+  let s=-1; const multi=Array.isArray(seed)?seed.filter(k=>m[k]):null;
+  if(multi&&multi.length) s=multi[0]; else if(!multi&&m[seed]) s=seed; else { let bd=1e9; const R=Math.round(Math.min(w,h)*0.04);
+    for(let y=Math.max(0,cy-R);y<Math.min(h,cy+R);y++)for(let x=Math.max(0,cx-R);x<Math.min(w,cx+R);x++){
+      if(!m[y*w+x]) continue; const dd=(x-cx)**2+(y-cy)**2; if(dd<bd){bd=dd;s=y*w+x;} } }
+  if(s<0) return 'none';
+  const o=new Uint8Array(w*h); const st=multi&&multi.length?multi.slice():[s]; for(const k of st) o[k]=1; let n=0;
+  while(st.length){ const k=st.pop(); n++; if(n>MAXA) return null;
+    const x=k%w, y=(k/w)|0;
+    if(x+1<w&&m[k+1]&&!o[k+1]){o[k+1]=1;st.push(k+1);} if(x>0&&m[k-1]&&!o[k-1]){o[k-1]=1;st.push(k-1);}
+    if(y+1<h&&m[k+w]&&!o[k+w]){o[k+w]=1;st.push(k+w);} if(y>0&&m[k-w]&&!o[k-w]){o[k-w]=1;st.push(k-w);} }
+  return {m:o,n};
+}
+function quadOf(m,w,h,x0,y0){
+  // 形の外周（凸包）から、面積をいちばん保つ4点を残して角にする＝板が傾いていても角を取れる
+  //（旧：斜め4方向でいちばん外の画素＝板が25°ほど傾くと角にならず、斜めの板を取り逃した＝12-14 実機）
+  let n0=0; for(let k=0;k<w*h;k++) n0+=m[k]; if(!n0) return null;
+  const rr=Math.max(1,Math.round(Math.sqrt(n0)*0.02));       // 細い漏れ（ひげ）を落とす
+  const mo=dilate(erode(m,w,h,rr),w,h,rr);
+  const pts=[];
+  for(let y=0;y<h;y++){ let l=-1,r=-1; for(let x=0;x<w;x++) if(mo[y*w+x]){ if(l<0) l=x; r=x; }
+    if(l>=0){ pts.push([l,y],[r+1,y],[l,y+1],[r+1,y+1]); } }
+  if(pts.length<8) return null;
+  pts.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);
+  const lo=[],up=[];
+  for(const p of pts){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0) lo.pop(); lo.push(p); }
+  for(let i=pts.length-1;i>=0;i--){ const p=pts[i]; while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0) up.pop(); up.push(p); }
+  let hull=lo.slice(0,-1).concat(up.slice(0,-1));
+  if(hull.length<4) return null;
+  while(hull.length>4){                                         // 抜いても面積が一番減らない点から抜く
+    let bi=0,ba=1e18; for(let i=0;i<hull.length;i++){ const a=hull[(i+hull.length-1)%hull.length], b=hull[i], c=hull[(i+1)%hull.length];
+      const ar=Math.abs(cr(a,b,c)); if(ar<ba){ba=ar;bi=i;} } hull.splice(bi,1); }
+  let q=hull.map(p=>({x:p[0]+x0, y:p[1]+y0}));
+  // 並べ方：画面で時計回り・長いほうの2辺を上下・上の辺の左端を左上に
+  const c0={x:q.reduce((s,p)=>s+p.x,0)/4, y:q.reduce((s,p)=>s+p.y,0)/4};
+  q.sort((a,b)=>Math.atan2(a.y-c0.y,a.x-c0.x)-Math.atan2(b.y-c0.y,b.x-c0.x));
+  // 上下の辺＝水平に近いほうの組（小さく斜めに写った板は縦横の長さが近く、長さでは決められない＝12-14 元写真）
+  const hz=i=>{ const a=q[i%4], b=q[(i+1)%4]; return Math.abs(b.y-a.y)/Math.max(1e-6,Math.hypot(b.x-a.x,b.y-a.y)); };
+  let k=(hz(0)+hz(2)<=hz(1)+hz(3))?0:1;                          // 辺 k と k+2 が上下
+  if((q[k].y+q[(k+1)%4].y) > (q[(k+2)%4].y+q[(k+3)%4].y)) k+=2;  // y が小さいほうが上
+  q=[0,1,2,3].map(i=>q[(k+i)%4]);
+  return q.map(p=>({x:c0.x+(p.x-c0.x)*1.02, y:c0.y+(p.y-c0.y)*1.04}));   // 縁の暗い線まで少し広げる
+}
+
+/* ---------- 指の操作（案A：選んだ丸を、どこをなぞっても1/3の速さで動かす） ---------- */
+const GAIN=1/3;
+view.addEventListener('pointerdown',e=>{
+  if(!orig) return;
+  // 最初の指（isPrimary）＝ほかに触れている指は無い。離した知らせを取りこぼして残った指を捨てる（残ると1本指が2本指扱いになり、丸が選べなくなる）
+  if(e.isPrimary){ ptrs.clear(); pinch=null; drag=null; }
+  try{ view.setPointerCapture(e.pointerId); }catch(_){}
+  const p=evPt(e); ptrs.set(e.pointerId,p);
+  if(ptrs.size===2){
+    const [a,b]=[...ptrs.values()];
+    pinch={d0:dist(a,b), m0:{x:(a.x+b.x)/2,y:(a.y+b.y)/2}, s0:vw.s, ox0:vw.ox, oy0:vw.oy};
+    drag=null; draw(); return;
+  }
+  const ip=toImg(p);
+  if(st.spoitArmed){
+    const x=Math.max(2,Math.min(orig.width-3,ip.x|0)), y=Math.max(2,Math.min(orig.height-3,ip.y|0));
+    const d=octxO.getImageData(x-2,y-2,5,5).data; const c=[0,0,0];
+    for(let i=0;i<d.length;i+=4){c[0]+=d[i];c[1]+=d[i+1];c[2]+=d[i+2];}
+    C().spoit=c.map(v=>v/25); setSwatch(C().spoit);
+    st.spoitArmed=false; $('#spoit').classList.remove('on'); drag={type:'none'}; refresh(); return;
+  }
+  // 足す待ち：押した瞬間には足さない＝指を滑らせたら写真をずらす（寄ったまま隣の車へ行ける）・動かさずに離したらそこへ足す
+  if(addArmed || !plates.length){ drag={type:'addtap',p0:p,ox0:vw.ox,oy0:vw.oy,moved:0}; return; }
+  if(st.clean){ drag={type:'pan',p0:p,ox0:vw.ox,oy0:vw.oy}; return; }
+  // 指の下の板（いま触っている板を優先）
+  let hit=-1; if(quad && inside(ip,quad)) hit=cur; else plates.forEach((P,i)=>{ if(hit<0 && inside(ip,P.q)) hit=i; });
+  if(!quad || small()){                               // 選んでいない・全体を見ている間：タップした板を選ぶ（小さければ寄る）
+    if(hit<0){ let bd=44; plates.forEach((P,i)=>{ const q=P.q.map(toScr), c={x:(q[0].x+q[2].x)/2, y:(q[0].y+q[2].y)/2-6};
+      const d=dist(c,p); if(d<bd){bd=d;hit=i;} }); }
+    if(hit>=0){ setCur(hit); if(small()) setZoom(true); drag={type:'none'}; refresh(); return; }
+    drag={type:'pan',p0:p,ox0:vw.ox,oy0:vw.oy}; return;
+  }
+  let bi=-1,bd=34;
+  quad.forEach((q,i)=>{ const d=dist(toScr(q),p); if(d<bd){bd=d;bi=i;} });
+  if(bi>=0) sel=bi;                                   // 丸に触れたら、その丸を選ぶ
+  if(sel!==null){ drag={type:'rel',p0:p,q0:{...quad[sel]},onHandle:bi>=0,moved:0}; refresh(); return; }
+  if(quad && hit===cur){ drag={type:'move',ip0:ip,p0:p,moved:0,q0:quad.map(q=>({...q}))}; refresh(); return; }
+  if(hit>=0){ setCur(hit); drag={type:'none'}; refresh(); return; }   // ほかの板をタップ＝その板に切り替え
+  drag={type:'pan',p0:p,ox0:vw.ox,oy0:vw.oy,desel:true};        // 板の外を動かさずにタップしたら、選択を外す（板は残る）
+});
+let addCalls=0;
+function addAt(ip){
+    addCalls++;
+    addArmed=false; $('#add').classList.remove('on');
+    const G=guideRect(), g={w:G.w/vw.s, h:G.h/vw.s};
+    let q=autoQuad(ip, g);
+    autoMsg = q ? 'found' : 'miss';
+    if(!q){   // 見つからない＝ガイドの四角をそのまま最初の枠に（ガイドの外をタップしたら、その場所にガイドの大きさで）
+      const sp=toScr(ip), inG=sp.x>=G.x&&sp.x<=G.x+G.w&&sp.y>=G.y&&sp.y<=G.y+G.h;
+      const r=inG?G:{x:sp.x-G.w/2,y:sp.y-G.h/2,w:G.w,h:G.h};
+      q=[{x:r.x,y:r.y},{x:r.x+r.w,y:r.y},{x:r.x+r.w,y:r.y+r.h},{x:r.x,y:r.y+r.h}].map(toImg); }
+    plates.push({q, auto:q.map(p=>({x:p.x,y:p.y})), found:autoMsg==='found', alts:q.alts||null, ai:0, cfg:{mode:st.mode,design:st.design,strong:st.strong,inset:st.inset,spoit:null}, dirty:true});
+    setCur(plates.length-1); drag=null; setZoom(true); refresh();
+}
+
+view.addEventListener('pointermove',e=>{
+  if(!ptrs.has(e.pointerId)) return;
+  const p=evPt(e); ptrs.set(e.pointerId,p);
+  if(pinch && ptrs.size>=2){
+    const [a,b]=[...ptrs.values()];
+    const d=dist(a,b), m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};
+    const s=Math.max(0.05,Math.min(30,pinch.s0*d/pinch.d0));
+    vw.s=s; vw.ox=m.x-(pinch.m0.x-pinch.ox0)*(s/pinch.s0); vw.oy=m.y-(pinch.m0.y-pinch.oy0)*(s/pinch.s0);
+    draw(); return;
+  }
+  if(!drag) return;
+  if(drag.type==='addtap'){ drag.moved=Math.max(drag.moved,dist(p,drag.p0));
+    if(drag.moved>8){ vw.ox=drag.ox0+p.x-drag.p0.x; vw.oy=drag.oy0+p.y-drag.p0.y; draw(); } return; }
+  if(drag.type==='rel'){
+    const dx=p.x-drag.p0.x, dy=p.y-drag.p0.y; drag.moved=Math.max(drag.moved,Math.hypot(dx,dy));
+    const np={x:drag.q0.x+dx*GAIN/vw.s, y:drag.q0.y+dy*GAIN/vw.s}, sp=toScr(np);
+    if(quad.every((q,i)=> i===sel || dist(toScr(q),sp)>=14)) quad[sel]=np;
+    refresh(); }
+  else if(drag.type==='move'){ drag.moved=Math.max(drag.moved,dist(p,drag.p0)); const ip=toImg(p); const dx=ip.x-drag.ip0.x, dy=ip.y-drag.ip0.y; drag.q0.forEach((q,i)=>{ quad[i]={x:q.x+dx,y:q.y+dy}; }); refresh(); }
+  else if(drag.type==='pan'){ vw.ox=drag.ox0+p.x-drag.p0.x; vw.oy=drag.oy0+p.y-drag.p0.y; draw(); }
+});
+const up=e=>{
+  ptrs.delete(e.pointerId); if(ptrs.size<2) pinch=null;
+  if(!ptrs.size){
+    // 丸から離れた所を動かさずにタップしたら、選び終わり
+    if(drag && drag.type==='rel' && !drag.onHandle && drag.moved<6) sel=null;
+    if(drag && drag.type==='addtap' && drag.moved<=8 && e.type==='pointerup'){ if(isFull()){ const p0=drag.p0; drag=null; zoomAt(p0); return; } const ip=toImg(drag.p0); drag=null; $('#hintText').textContent='探しています…'; setTimeout(()=>addAt(ip),30); return; }
+    // 確かめ中の板の中を動かさずにタップ＝外れた四角がナンバーを含んでいる（車体ごと取った）とき → そこで探し直す（12-15）
+    if(drag && drag.type==='move' && e.type==='pointerup' && drag.moved<=8 && cur>=0 && plates[cur] && !plates[cur].ok){
+      drag.q0.forEach((q,i)=>{ quad[i]={...q}; });
+      const P0=plates[cur], tip=drag.ip0;
+      // 広すぎた：タップした所を含む、次に小さい候補へ
+      if(P0.alts){ let j=-1; for(let k=P0.ai+1;k<P0.alts.length;k++){ if(inside(tip,P0.alts[k])){ j=k; break; } }
+        if(j>=0){ if(P0.box) staleBoxes.push(P0.box); P0.ai=j; P0.q=P0.alts[j].map(p=>({x:p.x,y:p.y})); quad=P0.q; sel=null; P0.dirty=true; drag=null; autoMsg='found'; refresh(); hint(); return; } }
+      const P=plates[cur]; if(P.box) staleBoxes.push(P.box); plates.splice(cur,1); cur=-1; quad=null; sel=null;
+      const ip=drag.ip0; drag=null; $('#hintText').textContent='探し直しています…'; setTimeout(()=>addAt(ip),30); return; }
+    if(drag && drag.type==='pan' && drag.desel && e.type==='pointerup' && dist(evPt(e),drag.p0)<6){
+
+      if(cur>=0 && plates[cur] && !plates[cur].ok){ const P=plates[cur]; if(P.box) staleBoxes.push(P.box); plates.splice(cur,1); cur=-1; quad=null; sel=null;
+        const ip=toImg(drag.p0); drag=null; $('#hintText').textContent='探し直しています…'; setTimeout(()=>addAt(ip),30); return; }
+      setCur(-1); autoMsg=''; }
+    drag=null; refresh();
+  }
+};
+view.addEventListener('pointerup',up); view.addEventListener('pointercancel',up); view.addEventListener('lostpointercapture',e=>{ if(ptrs.has(e.pointerId)) up(e); });
+['touchstart','touchmove','contextmenu','selectstart','dragstart'].forEach(t=>view.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+view.addEventListener('wheel',e=>{ if(!orig) return; e.preventDefault(); const p=evPt(e); const k=Math.exp(-e.deltaY*0.0015);
+  const s=Math.max(0.05,Math.min(30,vw.s*k)); vw.ox=p.x-(p.x-vw.ox)*(s/vw.s); vw.oy=p.y-(p.y-vw.oy)*(s/vw.s); vw.s=s; draw(); },{passive:false});
+
+function small(){ if(!quad) return false; const q=quad.map(toScr);
+  const w=Math.max(...q.map(p=>p.x))-Math.min(...q.map(p=>p.x)), h=Math.max(...q.map(p=>p.y))-Math.min(...q.map(p=>p.y));
+  return Math.max(w,h)<56; }
+function setCur(i){ if(cur>=0 && cur!==i && plates[cur]) plates[cur].ok=true; cur=i; quad=i>=0?plates[i].q:null; sel=null; syncUI(); }
+function syncUI(){
+  const c = cur>=0 ? plates[cur].cfg : plates.length ? plates[plates.length-1].cfg : st;
+  const k = c.mode==='fill' ? 'fill' : String(c.design);
+  const seeThru = cur>=0 && plates[cur] && !plates[cur].ok;   // 確かめ中はどれも選んでいない見た目にする
+  document.querySelectorAll('#kind button').forEach(x=>x.classList.toggle('on',!seeThru && x.dataset.k===k));
+  $('#colorBtn').classList.toggle('hidden',c.mode!=='fill');
+  if(c.mode!=='fill') colorOpen=false;
+  $('#fillOpts').classList.toggle('hidden',!colorOpen); $('#colorBtn').classList.toggle('on',colorOpen);
+  $('#inset').value=c.inset;
+  $('#del').disabled = cur<0;
+  const pk=$('#pick'); pk.classList.toggle('hidden',plates.length<2);
+  if(plates.length>=2){
+    pk.innerHTML=plates.map((_,i)=>`<button data-p="${i}" class="${i===cur?'on':''}">${i+1}</button>`).join('');
+    pk.querySelectorAll('button').forEach(b=>b.onclick=()=>{ setCur(+b.dataset.p); setZoom(true); refresh(); });
+    $('#capText').textContent= cur>=0 ? `ナンバー ${cur+1} の隠し方` : '全部のナンバーの隠し方';
+  } else $('#capText').textContent='この1枚の隠し方';
+}
+// 段ごとに要るボタンだけ出す（0＝写真なし／1＝合わせる／2＝仕上がり）
+let colorOpen=false;
+function panel(){
+  const stage_ = !orig ? 0 : st.clean ? 2 : 1;
+  $('#start').classList.toggle('hidden',stage_!==0);
+  $('#pEdit').classList.toggle('hidden',stage_!==1);
+  $('#pDone').classList.toggle('hidden',stage_!==2);
+  $('#topbar').classList.toggle('hidden',stage_===0);
+  $('#clean').disabled = !plates.length;
+  $('#add').disabled = !plates.length;
+}
+const C=()=> cur>=0 ? plates[cur].cfg : st;
+let zoomed=false;
+function setZoom(z){ zoomed=z; z?zoomToQuad():fitView(); $('#zoom').textContent=zoomed?'🔍 全体':'🔍 寄る'; }
+function zoomToQuad(){
+  if(!quad){ fitView(); return; }
+  const xs=quad.map(p=>p.x), ys=quad.map(p=>p.y);
+  const w=Math.max(...xs)-Math.min(...xs), h=Math.max(...ys)-Math.min(...ys);
+  const cx=(Math.max(...xs)+Math.min(...xs))/2, cy=(Math.max(...ys)+Math.min(...ys))/2;
+  vw.s=Math.min(cssW/(w*1.8), cssH/(h*2.4), 12);
+  vw.ox=cssW/2-cx*vw.s; vw.oy=cssH/2-cy*vw.s;
+}
+
+/* ---------- ボタン ---------- */
+// 塗り方・板・縁は「いま触っている1枚」に効く（次に足す板もそれを引き継ぐ）
+// 隠し方は1列の4択（地色／REGISTRO／FIAT／ABARTH）＝いま触っている1枚に効き、次に足す板も引き継ぐ
+// どれも選んでいないとき（空き所タップのあと）は全部の板に効かせる（12-15 iPhone：押しても地色のまま変わらなかった）
+document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{ const k=b.dataset.k;
+  const tg = cur>=0 ? [plates[cur].cfg] : plates.map(P=>P.cfg);
+  for(const c of tg.concat([st])){ if(k==='fill'){ c.mode='fill'; } else { c.mode='plate'; c.design=+k; } }
+  if(cur<0) plates.forEach(P=>P.dirty=true);
+
+  if(cur>=0) plates[cur].ok=true;
+  syncUI(); refresh(); hint(); });
+$('#colorBtn').onclick=()=>{ colorOpen=!colorOpen; syncUI(); };
+$('#spoit').onclick=()=>{ st.spoitArmed=!st.spoitArmed; $('#spoit').classList.toggle('on',st.spoitArmed); draw(); };
+$('#autoCol').onclick=()=>{ C().spoit=null; refresh(); };
+$('#inset').oninput=e=>{ C().inset=st.inset=+e.target.value; refresh(); };
+$('#zoom').onclick=()=>{ setZoom(!zoomed); draw(); };
+$('#add').onclick=()=>{ if(!orig) return; addArmed=!addArmed; $('#add').classList.toggle('on',addArmed); sel=null;
+  draw(); };   // 寄ったままでよい（指でずらして隣の車へ・2本指で縮める）
+$('#del').onclick=()=>{ if(cur<0) return; const P=plates[cur]; if(P.box) staleBoxes.push(P.box);
+  plates.splice(cur,1); setCur(-1); autoMsg=''; addArmed=true; $('#add').classList.add('on'); refresh(); };   // 拡大はそのまま＝その場で押し直せる
+const hold=$('#hold');
+hold.addEventListener('pointerdown',()=>{st.showOrig=true;draw();});
+['pointerup','pointerleave','pointercancel'].forEach(t=>hold.addEventListener(t,()=>{st.showOrig=false;draw();}));
+$('#clean').onclick=()=>{ if(!plates.length) return; plates.forEach(P=>P.ok=true); st.clean=true; sel=null; addArmed=false; $('#add').classList.remove('on'); setZoom(false); draw(); };
+$('#back').onclick=()=>{ st.clean=false; draw(); };
+$('#save').onclick=()=>{ if(!out) return; PE.finish(); };
+$('#result').onclick=()=>{ $('#result').style.display='none'; };
+// 検品用
+window.__setQuad=(q)=>{ staleBoxes.push(...plates.map(P=>P.box).filter(Boolean));
+  plates=[{q:q.map(([x,y])=>({x,y})), cfg:{mode:st.mode,design:st.design,strong:st.strong,inset:st.inset,spoit:st.spoit}, dirty:true}]; setCur(0); refresh(); };
+window.__plates=()=>plates.map(P=>P.q.map(p=>[Math.round(p.x),Math.round(p.y)]));
+window.__auto=(x,y,gw)=>{ const q=autoQuad({x,y}, gw?{w:gw,h:gw/2}:null); return q&&q.map(p=>[+p.x.toFixed(1),+p.y.toFixed(1)]); };
+window.__state=st; window.__q=()=>quad&&quad.map(p=>[+p.x.toFixed(1),+p.y.toFixed(1)]); window.__sel=()=>sel; window.__toScr=(x,y)=>toScr({x,y}); window.__info=()=>info;
+window.__exportCrop=(pad=1.3)=>{ const xs=quad.map(p=>p.x),ys=quad.map(p=>p.y);
+  const cx=(Math.min(...xs)+Math.max(...xs))/2, cy=(Math.min(...ys)+Math.max(...ys))/2;
+  const w=(Math.max(...xs)-Math.min(...xs))*pad*1.6, h=(Math.max(...ys)-Math.min(...ys))*pad*2;
+  const c=document.createElement('canvas'); c.width=Math.round(w*2); c.height=Math.round(h);
+  const g=c.getContext('2d'); g.drawImage(orig,cx-w/2,cy-h/2,w,h,0,0,w,h); g.drawImage(out,cx-w/2,cy-h/2,w,h,w,0,w,h);
+  return c.toDataURL('image/png'); };
+
+window.addEventListener('resize',()=>{ resize(); });
+resize();
+
+/* ---------- 呼んだ画面とのやり取り ----------
+   親（/my-plate など同じサイトの画面）が全画面の iframe で開き、PE.open(画像の Blob, {done, cancel}) を呼ぶ。
+   done(仕上がりの Blob, 数字) ／ cancel()。写真はどこへも送らない。
+   数字＝自動で合わせた四角からどれだけ直したか（写真もナンバーの文字も含まない）→ GA4 の plate_fit。 */
+const PE = window.PE = {
+  cb:null, ready:false,
+  async open(blob, cb){ PE.cb=cb||{}; addCalls=0; loadImage(await createImageBitmap(blob,{imageOrientation:'from-image'})); },
+  stats(){
+    return plates.map(P=>{
+      const Wp=(dist(P.q[0],P.q[1])+dist(P.q[3],P.q[2]))/2||1;
+      const dev=P.auto ? P.q.map((p,i)=>dist(p,P.auto[i])/Wp) : [1,1,1,1];
+      const sw=P.swatch||PLATE_BG, [r,g,b]=sw;
+      const color = (r>g*0.95 && g>b*1.35) ? 'yellow' : (g>r*1.08 && g>b*1.05) ? 'green' : 'white';
+      return { found:!!P.found, moved:dev.filter(x=>x>0.03).length, dev:Math.round(Math.max(...dev)*100),
+        color, size:Math.round(Wp/orig.width*100), kind: P.cfg.mode==='fill' ? 'fill' : WORDS[P.cfg.design].toLowerCase() };
+    });
+  },
+  finish(){
+    const s=PE.stats(), retries=Math.max(0,addCalls-plates.length);
+    try{ s.forEach((x,i)=>gtag('event','plate_fit',{...x, retries, plates:s.length, nth:i+1})); }catch(e){}
+    out.toBlob(b=>{ if(PE.cb && PE.cb.done) PE.cb.done(b, s); },'image/jpeg',0.92);
+  }
+};
+$('#quit').onclick=()=>{ if(PE.cb && PE.cb.cancel) PE.cb.cancel(); };
+// 登録オーナーだけ：ログインしていない／同じサイトの画面から開いていないときは使わせない
+(async()=>{
+  const gate=$('#gate'), say=(t,a,l)=>{ gate.innerHTML=''; const p=document.createElement('p'); p.textContent=t; gate.append(p);
+    if(a){ const x=document.createElement('a'); x.href=a; x.textContent=l; gate.append(x); } gate.classList.remove('hidden'); };
+  let inFrame=false; try{ inFrame = window.parent!==window && !!window.parent.location.host; }catch(e){}
+  if(!inFrame){ say('この画面は「ナンバー隠し」から開きます。','/my-plate','ナンバー隠しへ'); return; }
+  try{
+    const sb=supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const { data } = await sb.auth.getSession();
+    if(!(data && data.session)){ say('ナンバー隠しは、登録オーナーの道具です。ログインしてからお使いください。','/my-plate','ログインへ'); return; }
+  }catch(e){ say('読み込みに失敗しました。もう一度開いてください。'); return; }
+  PE.ready=true; if(window.parent.PE_ready) window.parent.PE_ready();
+})();
+</script>
+</body>
+</html>
