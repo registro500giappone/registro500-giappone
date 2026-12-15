@@ -25,7 +25,9 @@
     };
     window.PE_ready = () => {
       f.contentWindow.PE.open(blob, {
-        done: (b) => { close(); if (cb.done) cb.done(b); },
+        // 隠す画面（iframe）で作った Blob は、このページの Blob とは別物として扱われる（instanceof Blob が false）。
+        // Firebase の保存はそれを写真と見なさず失敗する（12-15 実機で差し替えが2回失敗）＝このページの Blob に包み直して渡す
+        done: (b) => { const nb = new Blob([b], { type: b.type || 'image/jpeg' }); close(); if (cb.done) cb.done(nb); },
         cancel: () => { close(); if (cb.cancel) cb.cancel(); }
       });
     };
