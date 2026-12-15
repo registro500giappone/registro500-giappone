@@ -32,8 +32,6 @@
   <script src="config.js"></script>
   <script src="/rg-login.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.94.0" integrity="sha384-NFPmVbJvc91cC9zbheWJA+qZKj0Kod2IEMvGnxVKB5A7wLgRNA6Aobu8neZmQ19J" crossorigin="anonymous"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js" integrity="sha384-HLJUgAQ2oo6rdMC4QW+Oz2qQfPOtu/lzncKG4sZiq8+2W9uOa3K0b3UGpckKqv7H" crossorigin="anonymous"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js" integrity="sha384-oFrOL1TiREYNET0lsYF3LjQuyi2gL7vhjH1X8vFr+umcmzAdPELopeSgbcrv4uRm" crossorigin="anonymous"></script>
   <script>const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);</script>
   <style>
     :root {
@@ -64,12 +62,6 @@
     @media (prefers-color-scheme: dark) { .btn-main { color: #10261a; } }
     .btn-sub { display: block; width: 100%; text-align: center; background: transparent; color: var(--accent); border: 1px solid var(--accent); border-radius: 10px; padding: 12px; font: inherit; font-size: 1rem; cursor: pointer; }
     .btn-main:disabled, .btn-sub:disabled { opacity: .5; cursor: default; }
-    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    .ph { position: relative; padding: 0; border: 1px solid var(--border-soft); border-radius: 8px; overflow: hidden; background: #0001; cursor: pointer; aspect-ratio: 1; }
-    .ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .ph span { position: absolute; left: 0; right: 0; bottom: 0; font-size: .72rem; background: #000a; color: #fff; padding: 2px 4px; }
-    .car-name { font-weight: 700; font-size: .9rem; margin: 10px 0 6px; }
-    .car-name:first-child { margin-top: 0; }
     .stack { display: flex; flex-direction: column; gap: 10px; }
     #resImg { width: 100%; border-radius: 10px; display: block; }
     .msg { font-size: .88rem; margin: 8px 0 0; }
@@ -77,9 +69,6 @@
     .msg.ok { color: var(--accent); font-weight: 700; }
     .note { font-size: .78rem; color: var(--text-sub); margin: 8px 0 0; line-height: 1.6; }
     #editor { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 1000; background: #1b1d1f; }
-    .confirm { margin-top: 10px; padding: 10px; border-radius: 10px; background: var(--accent-soft); }
-    .confirm p { margin: 0 0 8px; font-size: .9rem; }
-    .row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   </style>
 </head>
 <body>
@@ -102,12 +91,7 @@
       <h2>端末の写真から</h2>
       <button type="button" class="btn-main" id="pickDevice">写真を選ぶ</button>
       <input type="file" accept="image/*" id="fileInput" class="hidden">
-      <p class="note">仕上がりは端末に保存できます。愛車のページに新しく載せるときは「写真・仕様を編集」から。</p>
-    </div>
-    <div class="card" id="carPhotosCard">
-      <h2>愛車のページに載っている写真から</h2>
-      <div id="carPhotos"></div>
-      <p class="note">隠したあと、同じ枠の写真と差し替えられます。</p>
+      <p class="note">写真はこの端末の中だけで処理し、サーバーへは送りません。仕上がりは端末に保存できます。</p>
     </div>
   </div>
 
@@ -115,15 +99,7 @@
     <h2>仕上がり</h2>
     <img id="resImg" alt="ナンバーを隠した写真">
     <div class="stack" style="margin-top:12px">
-      <button type="button" class="btn-main" id="putCar">愛車のページに載せる</button>
-      <div class="confirm hidden" id="putConfirm">
-        <p id="putText"></p>
-        <div class="row2">
-          <button type="button" class="btn-main" id="putYes">差し替える</button>
-          <button type="button" class="btn-sub" id="putNo">やめる</button>
-        </div>
-      </div>
-      <button type="button" class="btn-sub" id="saveDevice">端末に保存</button>
+      <button type="button" class="btn-main" id="saveDevice">端末に保存</button>
       <button type="button" class="btn-sub" id="again">別の写真を隠す</button>
     </div>
     <p class="msg" id="doneMsg" role="status"></p>
@@ -134,17 +110,7 @@
 <script>
 (() => {
   const $ = id => document.getElementById(id);
-  const SLOTS = [
-    { col: 'photo_main', target: 'PhotoMain', label: 'メイン' },
-    { col: 'photo_front', target: 'PhotoFront', label: '正面' },
-    { col: 'photo_side', target: 'PhotoSide', label: '側面' },
-    { col: 'photo_rear', target: 'PhotoRear', label: '背面' },
-    { col: 'photo_engine', target: 'PhotoEngine', label: 'エンジン' },
-    { col: 'photo_steering_cluster', target: 'PhotoSteeringCluster', label: 'ハンドル周り' },
-    { col: 'photo_interior', target: 'PhotoInterior', label: '内装' }
-  ];
-  let currentUser = null, started = false, myCars = [];
-  let source = null;   // { kind:'device' } ／ { kind:'car', car, slot }
+  let currentUser = null, started = false;
   let result = null;   // 仕上がりの Blob
   const track = (n, p) => { try { gtag('event', n, p || {}); } catch (e) {} };
 
@@ -169,42 +135,9 @@
   $('fileInput').onchange = e => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
-    source = { kind: 'device' }; track('plate_open', { from: 'device' });
+    track('plate_open', { from: 'device' });
     openEditor(f);
   };
-  async function openCarPhoto(car, slot) {
-    source = { kind: 'car', car, slot }; track('plate_open', { from: 'car' });
-    try {
-      const r = await fetch(car.row[slot.col], { mode: 'cors' });
-      if (!r.ok) throw new Error(r.status);
-      openEditor(await r.blob());
-    } catch (err) {
-      console.error('[my-plate] load', err);
-      alertBox('写真を読み込めませんでした。時間をおいてもう一度お試しください。');
-    }
-  }
-  function alertBox(t) { const p = document.createElement('p'); p.className = 'msg err'; p.textContent = t; $('carPhotos').prepend(p); setTimeout(() => p.remove(), 6000); }
-
-  function renderCarPhotos() {
-    const box = $('carPhotos'); box.innerHTML = '';
-    let n = 0;
-    myCars.forEach(car => {
-      const slots = SLOTS.filter(s => car.row[s.col]);
-      if (!slots.length) return;
-      if (myCars.length > 1) { const h = document.createElement('p'); h.className = 'car-name'; h.textContent = car.label; box.appendChild(h); }
-      const g = document.createElement('div'); g.className = 'grid';
-      slots.forEach(s => {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'ph';
-        b.setAttribute('aria-label', s.label + 'の写真を隠す');
-        const im = document.createElement('img'); im.src = car.row[s.col]; im.alt = ''; im.loading = 'lazy';
-        const sp = document.createElement('span'); sp.textContent = s.label;
-        b.append(im, sp); b.onclick = () => openCarPhoto(car, s);
-        g.appendChild(b); n++;
-      });
-      box.appendChild(g);
-    });
-    $('carPhotosCard').classList.toggle('hidden', !n);
-  }
 
   // ── 仕上がり ──
   function showDone(b) {
@@ -213,9 +146,6 @@
     $('resImg').src = url;
     $('doneMsg').textContent = ''; $('doneMsg').className = 'msg';
     $('holdNote').classList.add('hidden');
-    $('putConfirm').classList.add('hidden');
-    $('putCar').classList.toggle('hidden', !(source && source.kind === 'car'));
-    $('putCar').disabled = false;
     $('statePick').classList.add('hidden');
     $('stateDone').classList.remove('hidden');
     window.scrollTo(0, 0);
@@ -235,38 +165,6 @@
     $('holdNote').classList.remove('hidden');
     track('plate_save', { how: 'download' });
   };
-  $('putCar').onclick = () => {
-    if (!source || source.kind !== 'car') return;
-    $('putText').textContent = `「${source.car.label}」の${source.slot.label}の写真を、この写真に差し替えます。`;
-    $('putConfirm').classList.remove('hidden');
-  };
-  $('putNo').onclick = () => $('putConfirm').classList.add('hidden');
-  $('putYes').onclick = async () => {
-    if (!result || !source || source.kind !== 'car') return;
-    const { car, slot } = source;
-    $('putYes').disabled = true; $('putCar').disabled = true;
-    $('doneMsg').className = 'msg'; $('doneMsg').textContent = '載せています…';
-    try {
-      if (firebase.apps.length === 0) firebase.initializeApp(FIREBASE_CONFIG);
-      const ref = firebase.storage().ref().child(`images/${currentUser.id}/${Date.now()}_${slot.target}.jpg`);
-      await ref.put(result);
-      const url = await ref.getDownloadURL();
-      const now = new Date().toISOString();
-      const { error } = await supabaseClient.from('cars')
-        .update({ [slot.col]: url, last_update_fields: slot.col, last_update_date: now, updated_at: now })
-        .eq('document_id', car.id);
-      if (error) throw error;
-      car.row[slot.col] = url;
-      renderCarPhotos();
-      $('putConfirm').classList.add('hidden'); $('putCar').classList.add('hidden');
-      $('doneMsg').className = 'msg ok'; $('doneMsg').textContent = '愛車のページの写真を差し替えました。';
-      track('plate_put', { slot: slot.col });
-    } catch (err) {
-      console.error('[my-plate] put', err);
-      $('putCar').disabled = false;
-      $('doneMsg').className = 'msg err'; $('doneMsg').textContent = '載せられませんでした。時間をおいてもう一度お試しください。';
-    } finally { $('putYes').disabled = false; }
-  };
 
   // ── 認証：ログインしている人だけ ──
   async function handleAuth(session) {
@@ -281,23 +179,6 @@
     if (started) return;
     started = true;
     $('stateLogin').classList.add('hidden');
-    try {
-      const { data, error } = await supabaseClient.from('cars')
-        .select('document_id, handle_name, model_display_a, model_display_b, model_display_c, ' + SLOTS.map(s => s.col).join(', '))
-        .eq('owner_user_id', currentUser.id).order('document_id');
-      if (error) throw error;
-      myCars = (data || []).map(c => ({
-        id: c.document_id, row: c,
-        label: ((c.handle_name || '') + ' ' + (c.model_display_c || [c.model_display_a || '', c.model_display_b || ''].filter(Boolean).join(' '))).trim() || c.document_id
-      }));
-    } catch (err) {
-      console.error('[my-plate] cars', err);
-      myCars = [];
-    }
-    // ?car=<DOC番号> で開いたら、その車を先頭に
-    const want = new URLSearchParams(location.search).get('car');
-    if (want) myCars.sort((a, b) => (b.id === want) - (a.id === want));
-    renderCarPhotos();
     $('statePick').classList.remove('hidden');
   }
   supabaseClient.auth.getSession().then(({ data }) => handleAuth(data && data.session)).catch(err => { console.error(err); handleAuth(null); });
