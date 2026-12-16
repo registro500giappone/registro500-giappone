@@ -1098,14 +1098,22 @@ document.querySelectorAll('#kind button').forEach(b=>b.onclick=()=>{ const k=b.d
   if(k==='3' && !MY.text) setTimeout(()=>$('#myText').focus(),0); });
 // 自分の文字：打つたびに直して板を描き直す。使えない言葉のときは板を無地にして理由を出す
 const myIn=$('#myText'); myIn.value=MY.text;
-myIn.addEventListener('input',()=>{
-  const v=myNorm(myIn.value); if(myIn.value!==v){ const at=myIn.selectionStart; myIn.value=v; try{ myIn.setSelectionRange(at,at); }catch(e){} }
+// ⚠️日本語キーボードの変換中（下線の付いた仮の文字）に中身を書き換えると、確定のときに同じ字がもう一度入る（12-16 iPhone 実機：D と打って確定→DD）
+// ＝変換中は欄の文字に触らず、板の絵だけ先に直す。確定（compositionend）してから欄の文字を直す
+let myComposing=false;
+myIn.addEventListener('compositionstart',()=>{ myComposing=true; });
+myIn.addEventListener('compositionend',()=>{ myComposing=false; setTimeout(myApply,0); });
+myIn.addEventListener('input',e=>{ myApply(e); });
+function myApply(e){
+  const composing = myComposing || (e && e.isComposing);
+  const v=myNorm(myIn.value);
+  if(!composing && myIn.value!==v){ const at=Math.min(myIn.selectionStart??v.length, v.length); myIn.value=v; try{ myIn.setSelectionRange(at,at); }catch(err){} }
   const r=myCheck(v.trim()); $('#myMsg').textContent=r.ok?'':r.msg; MY.text=r.ok?r.text:'';
   if(r.ok){ try{ localStorage.setItem('plate_my_text',MY.text); }catch(e){} }
   plates.forEach(P=>{ if(P.cfg.mode==='plate' && P.cfg.design===3) P.dirty=true; });
   if(typeof paintKind==='function'){ paintKind.k=null; paintKind(); }
-  refresh(); });
-myIn.addEventListener('keydown',e=>{ if(e.key==='Enter') myIn.blur(); });
+  refresh(); }
+myIn.addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.isComposing && !myComposing) myIn.blur(); });
 $('#colorBtn').onclick=()=>{ colorOpen=!colorOpen; syncUI(); };
 $('#spoit').onclick=()=>{ st.spoitArmed=!st.spoitArmed; $('#spoit').classList.toggle('on',st.spoitArmed); draw(); };
 $('#autoCol').onclick=()=>{ C().spoit=null; refresh(); };
