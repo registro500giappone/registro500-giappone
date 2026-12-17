@@ -356,6 +356,9 @@ def main():
             ng.append((rel, "GA4タグが無い＝訪問が計測されない"))
         elif gid != MEASUREMENT_ID:
             ng.append((rel, f"GA4の測定IDが違う（{gid} ≠ {MEASUREMENT_ID}）"))
+        elif "user_properties',{owner:" not in text:
+            # ログイン中かどうかの印（owner=1/0）。個人は送らない。無いとオーナーの利用が数えられない
+            warn.append((rel, "GA4のログイン中の印（user_properties owner）が無い＝他ページと同じ1行を config の前に置く"))
 
         if has_noindex(text):
             # 検索に出ないページに canonical と og:image を求めても意味がないので、

@@ -332,6 +332,7 @@ def render(ev, slug, start, end, noindex=False) -> str:
   window.dataLayer = window.dataLayer || [];
   function gtag(){{dataLayer.push(arguments);}}
   gtag('js', new Date());
+  (function(){{try{{gtag('set','user_properties',{{owner:localStorage.getItem('sb-ttlttclfovuzafvghvaq-auth-token')?'1':'0'}});}}catch(e){{}}}})();
   gtag('config', 'G-27SHHC4JYH');
 </script>
 {jsonld_block}
