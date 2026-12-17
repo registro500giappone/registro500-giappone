@@ -84,6 +84,13 @@
     .rg-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
     /* 持ち主にだけ出す「この1台でできること」（2026-12-14） */
     .rg-owner-hub { padding: 0.9rem 1rem; margin: 0.5rem 0 1rem; }
+    .rg-next-step { padding: 0.9rem 1rem; margin: 0.5rem 0 1rem; border: 1.5px solid var(--rg-accent); }
+    .rg-ns-kicker { margin: 0 0 0.2rem; font-size: 0.78rem; font-weight: 700; color: var(--rg-accent); }
+    .rg-ns-title { margin: 0 0 0.35rem; font-size: 1.02rem; }
+    .rg-ns-body { margin: 0 0 0.75rem; font-size: 0.9rem; color: var(--rg-muted); line-height: 1.7; }
+    .rg-ns-act { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+    .rg-ns-go { display: inline-block; min-height: 44px; box-sizing: border-box; padding: 0.7rem 1.2rem; background: var(--rg-accent); color: #fff; border-radius: 8px; font-weight: 700; text-decoration: none; }
+    .rg-ns-later { min-height: 44px; background: none; border: 0; color: var(--rg-muted); font: inherit; font-size: 0.85rem; text-decoration: underline; cursor: pointer; }
     .rg-owner-hub > summary { cursor: pointer; font-weight: 700; font-size: 1rem; color: var(--rg-text, inherit); list-style: none; min-height: 44px; display: flex; align-items: center; justify-content: space-between; }
     .rg-owner-hub > summary::-webkit-details-marker { display: none; }
     .rg-owner-hub > summary::after { content: '▾'; color: var(--rg-muted); }
@@ -1225,22 +1232,105 @@
     }
 
     // 持ち主にだけ：追加写真の枠に空きがあれば、ギャラリーの位置に「＋ 写真を足す」を出す（訪問者の DOM には足さない）
-    function mountPhotoPlus(car, carType) {
-      const PHOTO_COLS = ['photo_front', 'photo_side', 'photo_rear', 'photo_engine', 'photo_interior', 'photo_steering_cluster'];
-      const old = document.getElementById('ownerPhotoPlus'); if (old) old.remove();
-      // 段2（12-14 管理人 1A）：写真の枠か「立ち位置」の5項目か、ひとことのどれかが空なら出す＝押すと登録直後と同じ一問ずつ（edit の open=fill）。⛔空きの数は出さない
-      const SPEC_COLS = ['engine_cc', 'ignition_type', 'steering', 'wheel', 'tire_type'];
+    // ─── 持ち主にだけ：「次の一歩」カード（段階A・2026-12-17） ───
+    // 画面で頼むのは1つだけ。順番＝見せる（写真・この1台のこと）→ 出会い → 仕様の空欄 → 車載手帳 → 整備・給油 → 工具・ブログ。
+    // 例外：開催が30日以内のイベントに未参加なら先に出す（登録7日以内の人は写真が先）。よく使っている人（2種類以上）には出さない＝頼まず返す。
+    // 「あとで」で30日休む。3回見せて押されなければ次の候補へ。覚えるのは端末だけ（DB に印は作らない）。⛔数・割合・未使用の印は出さない
+    let ownerFacts = null, ownerFactsFor = '';
+    async function loadOwnerFacts(car) {
+      const sb = supabaseClient, id = car.document_id, head = { count: 'exact', head: true };
+      const cnt = q => q.then(r => (r.error ? 0 : (r.count || 0)), () => 0);
+      const jst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+      const [maint, fuel, eps, acq, eq, tools, arts, evp, upd, evs] = await Promise.all([
+        cnt(sb.from('maint_records').select('id', head).eq('car_id', id)),
+        cnt(sb.from('fuel_records').select('id', head).eq('car_id', id)),
+        cnt(sb.from('car_episodes').select('id', head).eq('car_id', id)),
+        cnt(sb.from('car_episodes').select('id', head).eq('car_id', id).eq('type', 'acquisition')),
+        cnt(sb.from('equipment_records').select('id', head).eq('vehicle_id', id)),
+        cnt(sb.from('owner_tools').select('id', head).eq('car_id', id)),
+        cnt(sb.from('owner_articles').select('id', head).eq('car_id', id)),
+        sb.from('event_participants').select('event_id').eq('car_id', id).then(r => (r.error ? [] : (r.data || []).map(x => x.event_id)), () => []),
+        cnt(sb.from('car_history').select('kind', head).eq('car_id', id).eq('kind', 'updated')),
+        sb.from('events').select('id, event_name, event_date, target_car_type').gte('event_date', jst(Date.now())).lte('event_date', jst(Date.now() + 30 * 864e5))
+          .order('event_date', { ascending: true }).limit(10).then(r => (r.error ? [] : (r.data || [])), () => [])
+      ]);
+      const kinds = [maint, fuel, eps, eq, tools, arts, evp.length, upd].filter(n => n > 0).length;
+      const days = car.created_at ? (Date.now() - Date.parse(car.created_at)) / 864e5 : 999;
+      const stage = days <= 7 ? 'new' : kinds === 0 ? 'idle' : kinds === 1 ? 'one' : 'regular';
+      const ty = String(car.car_type || '500');
+      const nextEvent = evs.find(e => !evp.includes(e.id) && (!e.target_car_type || String(e.target_car_type).includes(ty))) || null;
+      return { maint, fuel, eps, acq, eq, tools, arts, stage, nextEvent };
+    }
+
+    function updateEpisodeAdd() {
+      const btn = document.getElementById('addEpisodeBtn');
+      if (!btn || !currentCar) return;
+      const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
+      // 本文の「＋ エピソードを追加」は、もう書いている人の近道だけ
+      if (isOwner && ownerFacts && ownerFacts.eps > 0) {
+        btn.style.display = 'block';
+        btn.onclick = () => location.href = `/episode-edit?car=${encodeURIComponent(currentCar.document_id)}`;
+      } else btn.style.display = 'none';
+    }
+
+    function nextStepCandidates(car, carType, f) {
+      const id = encodeURIComponent(car.document_id), ty = encodeURIComponent(carType);
       const blank = v => v === null || v === undefined || String(v).trim() === '';
-      if (!PHOTO_COLS.some(k => !car[k]) && !SPEC_COLS.some(k => blank(car[k])) && !blank(car.highlights)) return;
+      const PHOTO_COLS = ['photo_front', 'photo_side', 'photo_rear', 'photo_engine', 'photo_interior', 'photo_steering_cluster'];
+      const fill = `/edit?doc=${id}&type=${ty}&open=fill&from=nextstep`;
+      const list = [];
+      if (f.nextEvent && f.stage !== 'new') {
+        const d = String(f.nextEvent.event_date || '');
+        const md = /^\d{4}-\d{2}-\d{2}/.test(d) ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '';
+        list.push({ step: 'event', title: 'もうすぐのイベント、参加しませんか', body: `${f.nextEvent.event_name || 'イベント'}${md ? '（' + md + '）' : ''}。参加を表明すると、この車のページの歩みにも残ります。`, label: 'イベントを見る', href: '/event' + (carType === '126' ? '?type=126' : '') + (carType === '126' ? '&' : '?') + 'from=nextstep' });
+      }
+      if (PHOTO_COLS.every(k => blank(car[k]))) list.push({ step: 'photo', title: '写真をもう1枚、見せてください', body: '横・後ろ・エンジンルームなど、もう1枚あると、この1台の様子がぐっと伝わります。', label: '写真を足す', href: fill });
+      else if (blank(car.highlights)) list.push({ step: 'highlights', title: 'この1台のことを、ひとこと', body: 'こだわりや手を入れた所を、自分の言葉で。数行で十分です。', label: 'ひとことを書く', href: fill });
+      if (!f.acq) list.push({ step: 'acquisition', title: 'この車との出会いを残しませんか', body: 'いつ、どこで、どうやって出会ったか。思い出せる所だけで大丈夫です。', label: '出会いを書く', href: `/episode-edit?car=${id}&type=acquisition&from=nextstep` });
+      if (BLANK_FIELDS.some(x => blank(car[x.col]))) list.push({ step: 'spec', title: '仕様の空いている欄を埋めてみませんか', body: 'キャブやプラグ、タイヤ、オイルなど。わからない欄は「不明」と書くのも立派な答えです。', label: '仕様を書き足す', href: `/edit?doc=${id}&type=${ty}&from=nextstep` });
+      if (!f.eq) list.push({ step: 'equipment', title: '積んでいる物を残してみませんか', body: '工具や予備品を選んでいくだけで、この車の車載手帳ができます。', label: '車載手帳をつくる', href: '/equipment-edit?from=nextstep' });
+      if (!f.maint && !f.fuel) list.push({ step: 'maint', title: '整備の記録を1件、残しませんか', body: '直した日ややった作業を残すと、次の整備の目安になります。', label: '整備を記録する', href: `/my-maintenance?car=${id}&from=nextstep` });
+      if (!f.tools && !f.arts) list.push({ step: 'share', title: '愛用の工具やパーツを紹介しませんか', body: '使っている物を1つ、写真つきで。ほかのオーナーの道具選びの参考になります。', label: '紹介する', href: '/tools-edit?from=nextstep' });
+      return list;
+    }
+
+    function nsMem(step) { try { return JSON.parse(localStorage.getItem('rg_ns_' + step) || '{}') || {}; } catch (e) { return {}; } }
+    function nsSave(step, m) { try { localStorage.setItem('rg_ns_' + step, JSON.stringify(m)); } catch (e) {} }
+
+    async function mountNextStep(car, carType) {
+      const old = document.getElementById('ownerNextStep'); if (old) old.remove();
       if (car.is_sold) return;
+      const key = currentUser.id + '/' + car.document_id;
+      if (ownerFactsFor !== key) { ownerFactsFor = key; ownerFacts = null; ownerFacts = await loadOwnerFacts(car); }
+      if (!ownerFacts || ownerFactsFor !== key) return;
+      updateMaintAdd(); updateFuelAdd(); updateEpisodeAdd();
+      const hub = document.getElementById('ownerHub');
+      let pref = null; try { pref = localStorage.getItem('rg_ownerhub_pref'); } catch (e) {}
+      if (hub && !pref) hub.open = ownerFacts.stage === 'new' || ownerFacts.stage === 'idle';
+      if (ownerFacts.stage === 'regular') return;
+      const now = Date.now();
+      const pick = nextStepCandidates(car, carType, ownerFacts).find(c => {
+        const m = nsMem(c.step);
+        if (m.later && now - m.later < 30 * 864e5) return false;
+        if ((m.shown || 0) >= 3 && !m.clicked) return false;
+        return true;
+      });
+      if (!pick) return;
+      if (pick.step === 'spec') scheduleBlanks(car);   // 記入例の欄は、空欄を頼むときだけ出す
+      const m = nsMem(pick.step);
+      let sess = ''; try { sess = sessionStorage.getItem('rg_ns_sess') || ''; if (!sess) { sess = String(now); sessionStorage.setItem('rg_ns_sess', sess); } } catch (e) {}
+      if (m.sess !== sess) { m.shown = (m.shown || 0) + 1; m.sess = sess; nsSave(pick.step, m); }
+      const ga = (name) => { if (typeof gtag === 'function') gtag('event', name, { step: pick.step, stage: ownerFacts.stage }); };
+      const box = document.createElement('section');
+      box.id = 'ownerNextStep';
+      box.className = 'rg-card rg-next-step';
+      box.innerHTML = `<p class="rg-ns-kicker">次の一歩</p><h3 class="rg-ns-title">${esc(pick.title)}</h3><p class="rg-ns-body">${esc(pick.body)}</p>
+        <div class="rg-ns-act"><a class="rg-ns-go" href="${esc(pick.href)}">${esc(pick.label)}</a><button type="button" class="rg-ns-later">あとで</button></div>`;
+      box.querySelector('.rg-ns-go').addEventListener('click', () => { const x = nsMem(pick.step); x.clicked = now; nsSave(pick.step, x); ga('next_step_click'); });
+      box.querySelector('.rg-ns-later').addEventListener('click', () => { const x = nsMem(pick.step); x.later = Date.now(); nsSave(pick.step, x); ga('next_step_later'); box.remove(); });
       const gal = document.getElementById('gallerySection'); if (!gal) return;
-      const href = `/edit?doc=${encodeURIComponent(car.document_id)}&type=${encodeURIComponent(carType)}&open=fill`;
-      const box = document.createElement('div');
-      box.id = 'ownerPhotoPlus';
-      box.style.cssText = 'text-align:center;margin:0.5rem 0 1rem;';
-      box.innerHTML = `<a href="${esc(href)}" style="display:inline-block;text-decoration:none;padding:0.55rem 1.1rem;border:1px dashed var(--rg-accent);border-radius:8px;color:var(--rg-accent);font-size:0.9rem;font-weight:600;">＋ 写真・仕様を足す</a>`;
-      box.querySelector('a').addEventListener('click', () => { if (typeof gtag === 'function') gtag('event', 'owner_plus_click', { what: 'fill' }); });
       gal.insertAdjacentElement('afterend', box);
+      ga('next_step_show');
     }
 
     // 持ち主にだけ：「この1台でできること」＝マイメニューに畳まれた機能を、目的別・1行の説明つきで開いて並べる（2026-12-14）
@@ -1268,22 +1358,24 @@
           ['spot', '📍', '出没スポット', 'オーナーが集まる場所を見たり、載せたりできます。', '/spot' + t126] ] }
       ];
       const withFrom = u => u + (u.indexOf('?') === -1 ? '?' : '&') + 'from=ownerhub';
-      let closed = false; try { closed = localStorage.getItem('rg_ownerhub_closed') === '1'; } catch (e) {}
       const box = document.createElement('details');
       box.id = 'ownerHub';
       box.className = 'rg-card rg-owner-hub';
-      if (!closed) box.open = true;
+      // 開いて見せるのは、登録7日以内か、まだ何も書いていない人だけ（段階A）。それ以外は畳んで出す。自分で開け閉めした向きは覚える
+      //   覚える鍵は新しくした：以前は開いた状態で置くだけで「開いた」と記録されていたため、旧鍵の値は本人の選択ではない
+      let pref = null; try { pref = localStorage.getItem('rg_ownerhub_pref'); } catch (e) {}
+      box.open = pref === 'open' || (pref !== 'closed' && !!(ownerFacts && (ownerFacts.stage === 'new' || ownerFacts.stage === 'idle')));
       box.innerHTML = '<summary>この1台でできること</summary>' + groups.map(g =>
         `<div class="rg-hub-group"><div class="rg-hub-head">${esc(g.head)}</div>` + g.items.map(it =>
           `<a class="rg-hub-item" href="${esc(withFrom(it[4]))}" data-hub="${esc(it[0])}"><span class="rg-hub-ico">${it[1]}</span><span class="rg-hub-txt"><b>${esc(it[2])}</b><small>${esc(it[3])}</small></span></a>`
         ).join('') + '</div>').join('');
-      box.addEventListener('toggle', () => { try { localStorage.setItem('rg_ownerhub_closed', box.open ? '0' : '1'); } catch (e) {} });
+      box.querySelector('summary').addEventListener('click', () => setTimeout(() => { try { localStorage.setItem('rg_ownerhub_pref', box.open ? 'open' : 'closed'); } catch (x) {} }, 0));
       box.addEventListener('click', e => {
         const a = e.target.closest && e.target.closest('a[data-hub]');
         if (a && typeof gtag === 'function') gtag('event', 'owner_hub_click', { item: a.dataset.hub });
       });
-      const anchor = document.getElementById('ownerPhotoPlus') || gal;
-      anchor.insertAdjacentElement('afterend', box);
+      const ns = document.getElementById('ownerNextStep');
+      (ns || gal).insertAdjacentElement('afterend', box);
     }
 
     function updateOwnerUI() {
@@ -1310,13 +1402,12 @@
         document.getElementById('myBackupItem').style.display = '';
         updateMaintAdd();
         updateFuelAdd();
-        const addBtn = document.getElementById('addEpisodeBtn');
-        if (addBtn) { addBtn.style.display = 'block'; addBtn.onclick = () => location.href = `/episode-edit?car=${currentCar.document_id}`; }
-        scheduleBlanks(currentCar);
+        updateEpisodeAdd();
         fillShare(currentCar, true);
         renderProfLink();
-        mountPhotoPlus(currentCar, carType);
+        // 段階A（2026-12-17）：写真・仕様を足す／まだ書かれていない欄／出会いの催促は「次の一歩」カード1枚にまとめた
         mountOwnerHub(currentCar, carType);
+        mountNextStep(currentCar, carType);
       } else {
         fillShare(currentCar, false);
         document.getElementById('profLink').style.display = 'none';
@@ -1375,7 +1466,7 @@
       if (hasAcquisition) return; // 既に表示済み
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
       const section = document.getElementById('acquisitionSection');
-      if (isOwner) {
+      if (false && isOwner) {   // 段階A：出会いの催促は「次の一歩」カードへ移した（2026-12-17）
         section.style.display = 'block';
         const href = `/episode-edit?car=${encodeURIComponent(currentCar.document_id)}&type=acquisition`;
         document.getElementById('acquisitionContent').innerHTML = `
@@ -1806,7 +1897,8 @@
       if (!list || !currentCar) return;
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
       let box = document.getElementById('maintAddBox');
-      if (!isOwner) { if (box) box.remove(); return; }
+      // 本文の「＋ 整備を記録する」は、整備の記録が1件以上ある人の近道だけ（始める人への案内は「次の一歩」カードとマイメニュー）
+      if (!isOwner || !ownerFacts || !ownerFacts.maint) { if (box) box.remove(); return; }
       if (!box) {
         box = document.createElement('div');
         box.id = 'maintAddBox';
@@ -2045,7 +2137,7 @@
       const sec = document.getElementById('fuelSection'), content = document.getElementById('fuelContent');
       const empty = !content.querySelector('.fv-row');
       let box = document.getElementById('fuelAddBox');
-      if (!isOwner) { if (box) box.remove(); if (empty) sec.style.display = 'none'; return; }
+      if (!isOwner || !ownerFacts || !ownerFacts.fuel) { if (box) box.remove(); if (empty) sec.style.display = 'none'; return; }
       if (empty) content.innerHTML = '<p style="margin:0;color:var(--rg-muted);font-size:0.9rem;">まだ公開の給油の記録はありません。</p>';
       if (!box) {
         box = document.createElement('div');
