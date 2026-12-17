@@ -1241,7 +1241,7 @@
       const sb = supabaseClient, id = car.document_id, head = { count: 'exact', head: true };
       const cnt = q => q.then(r => (r.error ? 0 : (r.count || 0)), () => 0);
       const jst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
-      const [maint, fuel, eps, acq, eq, tools, arts, evp, upd, evs] = await Promise.all([
+      const [maint, fuel, eps, acq, eq, tools, arts, evp, upd, evs, feed] = await Promise.all([
         cnt(sb.from('maint_records').select('id', head).eq('car_id', id)),
         cnt(sb.from('fuel_records').select('id', head).eq('car_id', id)),
         cnt(sb.from('car_episodes').select('id', head).eq('car_id', id)),
@@ -1252,14 +1252,18 @@
         sb.from('event_participants').select('event_id').eq('car_id', id).then(r => (r.error ? [] : (r.data || []).map(x => x.event_id)), () => []),
         cnt(sb.from('car_history').select('kind', head).eq('car_id', id).eq('kind', 'updated')),
         sb.from('events').select('id, event_name, event_date, target_car_type').gte('event_date', jst(Date.now())).lte('event_date', jst(Date.now() + 30 * 864e5))
-          .order('event_date', { ascending: true }).limit(10).then(r => (r.error ? [] : (r.data || [])), () => [])
+          .order('event_date', { ascending: true }).limit(10).then(r => (r.error ? [] : (r.data || [])), () => []),
+        // 全国のイベント情報のうち、申込締切が今日から14日以内のもの（締切を過ぎたものは出さない）
+        sb.from('feed_events').select('name, start_date, entry_deadline, site_levels, status, row_type').gte('entry_deadline', jst(Date.now())).lte('entry_deadline', jst(Date.now() + 14 * 864e5))
+          .order('entry_deadline', { ascending: true }).limit(20).then(r => (r.error ? [] : (r.data || [])), () => [])
       ]);
       const kinds = [maint, fuel, eps, eq, tools, arts, evp.length, upd].filter(n => n > 0).length;
       const days = car.created_at ? (Date.now() - Date.parse(car.created_at)) / 864e5 : 999;
       const stage = days <= 7 ? 'new' : kinds === 0 ? 'idle' : kinds === 1 ? 'one' : 'regular';
       const ty = String(car.car_type || '500');
       const nextEvent = evs.find(e => !evp.includes(e.id) && (!e.target_car_type || String(e.target_car_type).includes(ty))) || null;
-      return { maint, fuel, eps, acq, eq, tools, arts, stage, nextEvent };
+      const deadlineEvent = feed.find(e => e.row_type === 'event' && e.status !== 'hidden' && e.status !== 'merged' && ['upper', 'lower'].includes((e.site_levels || {})[ty])) || null;
+      return { maint, fuel, eps, acq, eq, tools, arts, stage, nextEvent, deadlineEvent };
     }
 
     function updateEpisodeAdd() {
@@ -1279,10 +1283,15 @@
       const PHOTO_COLS = ['photo_front', 'photo_side', 'photo_rear', 'photo_engine', 'photo_interior', 'photo_steering_cluster'];
       const fill = `/edit?doc=${id}&type=${ty}&open=fill&from=nextstep`;
       const list = [];
+      const md = d => /^\d{4}-\d{2}-\d{2}/.test(String(d || '')) ? `${Number(String(d).slice(5, 7))}/${Number(String(d).slice(8, 10))}` : '';
+      const evHref = '/event' + (carType === '126' ? '?type=126&' : '?') + 'from=nextstep';
+      if (f.deadlineEvent && f.stage !== 'new') {
+        const e = f.deadlineEvent;
+        list.push({ step: 'deadline', title: '申込締切が近いイベントがあります', body: `${e.name || 'イベント'}${md(e.start_date) ? '（' + md(e.start_date) + '開催）' : ''}。申込締切は ${md(e.entry_deadline)} です。`, label: 'イベントを見る', href: evHref });
+      }
       if (f.nextEvent && f.stage !== 'new') {
-        const d = String(f.nextEvent.event_date || '');
-        const md = /^\d{4}-\d{2}-\d{2}/.test(d) ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}` : '';
-        list.push({ step: 'event', title: 'もうすぐのイベント、参加しませんか', body: `${f.nextEvent.event_name || 'イベント'}${md ? '（' + md + '）' : ''}。参加を表明すると、この車のページの歩みにも残ります。`, label: 'イベントを見る', href: '/event' + (carType === '126' ? '?type=126' : '') + (carType === '126' ? '&' : '?') + 'from=nextstep' });
+        const ed = md(f.nextEvent.event_date);
+        list.push({ step: 'event', title: 'もうすぐのイベント、参加しませんか', body: `${f.nextEvent.event_name || 'イベント'}${ed ? '（' + ed + '）' : ''}。参加を表明すると、この車のページの歩みにも残ります。`, label: 'イベントを見る', href: evHref });
       }
       if (PHOTO_COLS.every(k => blank(car[k]))) list.push({ step: 'photo', title: '写真をもう1枚、見せてください', body: '横・後ろ・エンジンルームなど、もう1枚あると、この1台の様子がぐっと伝わります。', label: '写真を足す', href: fill });
       else if (blank(car.highlights)) list.push({ step: 'highlights', title: 'この1台のことを、ひとこと', body: 'こだわりや手を入れた所を、自分の言葉で。数行で十分です。', label: 'ひとことを書く', href: fill });
