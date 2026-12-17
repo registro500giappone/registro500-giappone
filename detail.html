@@ -1291,6 +1291,8 @@
       const isOwner = currentUser && currentCar.owner_user_id && currentCar.owner_user_id === currentUser.id;
       if(isOwner) {
         const carType = currentCar.car_type || '500';
+        // 持ち主が自分の車のページを開いた印（1回の表示で1回・個人は送らない）＝呼びかけの表示回数の分母
+        if (!window.__rgOwnViewSent && typeof gtag === 'function') { window.__rgOwnViewSent = true; gtag('event', 'own_car_view', { sold: currentCar.is_sold ? 1 : 0 }); }
         document.getElementById('ownerMenuArea').style.display = 'block';
         // 管理人からのお知らせ（この車の持ち主が見ているときだけ）
         { const go = () => window.RGOwnerNotes && RGOwnerNotes.mount(document.getElementById('ownerNotesSlot'), { sb: supabaseClient, carId: currentCar.document_id });
