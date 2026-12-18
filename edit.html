@@ -797,11 +797,23 @@
       async function detectUserCars(email) {
         try {
           const carType = RG.car.type();
-          const { data: cars, error } = await supabaseClient
+          let { data: cars, error } = await supabaseClient
             .from('cars')
-            .select('document_id, handle_name, model_display_c')
+            .select('document_id, handle_name, model_display_c, car_type')
             .eq('owner_user_id', currentAuthUser.id)
             .eq('car_type', carType);
+          // この車種の車が無くても、もう一方（500⇄126）に自分の車があれば、空の登録フォームではなく一覧で見せる。
+          // 登録を 500⇄126 に移した人が「車が消えた」と思ったり二重に登録したりしないため。
+          // 1台でも自動では飛ばさない＝もう一方の車を持つ人がこの車種を新しく登録する道（下の「＋ 新しく車両を登録する」）を残す。
+          let otherType = false;
+          if (!error && (!cars || cars.length === 0)) {
+            const { data: others } = await supabaseClient
+              .from('cars')
+              .select('document_id, handle_name, model_display_c, car_type')
+              .eq('owner_user_id', currentAuthUser.id)
+              .neq('car_type', carType);
+            if (others && others.length > 0) { cars = others; otherType = true; }
+          }
 
           // 最近削除した車（30日まで本人が元に戻せる・2026-12-08 car_trash）。1台でもあれば一覧を出す＝自動で飛ばない
           const { data: trash } = await supabaseClient.rpc('my_trash').then(r => r, () => ({ data: null }));
@@ -809,14 +821,14 @@
           pageLoading.style.display = 'none';
           if ((!cars || cars.length === 0) && !hasTrash) { 
             showBlankForm(); 
-          } else if (cars && cars.length === 1 && !hasTrash) { 
+          } else if (cars && cars.length === 1 && !hasTrash && !otherType) { 
             window.location.href = `/detail?doc=${cars[0].document_id}`; 
           } else {
             carSelectionArea.style.display = 'block';
             if (new URLSearchParams(location.search).get('deleted') === '1') document.getElementById('deletedNote').hidden = false;
             myCarList.innerHTML = (cars || []).map(car => `
               <div class="car-select-item" onclick="location.href='/detail?doc=${car.document_id}'">
-                <div><strong>${escH(car.model_display_c || 'FIAT 500')}</strong><br><small>${escH(car.handle_name)}様</small></div>
+                <div><strong>${escH(car.model_display_c || RG.car.label(car.car_type))}</strong>${otherType ? `<small>（${escH(RG.car.siteName(car.car_type))}）</small>` : ''}<br><small>${escH(car.handle_name)}様</small></div>
                 <div style="color:var(--rg-accent)">管理する 〉</div>
               </div>`).join('');
             if (hasTrash) renderTrash(trash);
