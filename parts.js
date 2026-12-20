@@ -174,6 +174,11 @@ function renderShopCheckboxes() {
     });
 }
 
+// ショップを一括で選ぶ／外す（1店だけ選びたいときは「すべて外す」→ 1つ選ぶ）
+function setAllShops(checked) {
+    document.querySelectorAll('input[name="shop"]').forEach(cb => cb.checked = checked);
+}
+
 // --- カテゴリナビゲーション ---
 function renderCategoryNav() {
     var container = document.getElementById('category-nav');
