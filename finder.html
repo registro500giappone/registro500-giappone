@@ -243,7 +243,7 @@ h1{font-size:20px;margin:0 0 4px;color:var(--deep);letter-spacing:.02em}
     return best >= 0.5 ? best*10*(e.w || 1) : 0;
   }
 
-  var CAPS = {video:3, torque:3, event:4};
+  var CAPS = {video:3, torque:3, event:4, wiki:3};
   var LIMIT = 10;
   var entries = PAGES.map(prep);
 
@@ -298,7 +298,7 @@ h1{font-size:20px;margin:0 0 4px;color:var(--deep);letter-spacing:.02em}
     var hits = search(raw);
     $r.innerHTML = hits.map(function(h){
       var e = h.e;
-      return '<li class="r"><a href="'+esc(h.url)+'" data-to="'+esc(h.url)+'">'
+      return '<li class="r"><a href="'+esc(h.url)+'" data-to="'+esc(h.url)+'"'+(e.ext ? ' target="_blank" rel="noopener"' : '')+'>'
         + '<span class="ic">'+e.i+'</span><span><div class="t">'+esc(e.t)+'</div>'
         + '<div class="d"><span class="k">'+esc(e.g)+'</span>'+esc(h.d)+'</div></span></a></li>';
     }).join('');
@@ -380,6 +380,18 @@ h1{font-size:20px;margin:0 0 4px;color:var(--deep);letter-spacing:.02em}
         u126: '/torque?type=' + (only || '126') + '&q=' + enc,
         i: '🔩', t: it.name + tag + ' の締め付けトルク', g: 'トルク', d: '締め付けトルク早見帳でこの部位を開く',
         kw: [it.name].concat(it.aliases || []).join(' '), cap: 'torque', w: 0.85
+      };
+    }));
+  }).catch(function(){});
+
+  // 有志の整備Wiki（FIAT500 ONLINE MANUAL・外部サイト）の記事。作業の手順と体験談はそちらへ送る。
+  // 対応表は wiki-links.json（トルク早見帳・動画ガイドと共有）。finder:false の記事は検索に出さない。
+  fetch('/wiki-links.json').then(function(r){ return r.json(); }).then(function(wl){
+    addEntries((wl.pages || []).filter(function(p){ return p.finder !== false; }).map(function(p){
+      return {
+        u: wl.base + p.id + '.html', ext: true, i: '📚', t: p.t, g: '整備Wiki（外部サイト）',
+        d: '有志の整備Wiki「FIAT500 ONLINE MANUAL」の記事' + (p.cat ? '（' + p.cat + '）' : ''),
+        kw: p.kw || '', cap: 'wiki', w: 0.8
       };
     }));
   }).catch(function(){});
