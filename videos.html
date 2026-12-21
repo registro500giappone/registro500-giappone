@@ -86,6 +86,8 @@
     .vp-cchelp .cch-note{font-size:.78rem;color:var(--muted);}
 
     .vp-active{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0;padding:10px 14px;background:var(--accent-soft);border-radius:10px;font-size:.88rem;}
+    .vp-wiki{margin:0 0 12px;font-size:.84rem;line-height:1.7;color:var(--muted);}
+    .vp-wiki a{color:var(--accent);}
     .vp-active .clear{margin-left:auto;color:var(--accent);text-decoration:underline;cursor:pointer;font-size:.82rem;background:none;border:none;}
 
     /* リスト */
@@ -213,6 +215,7 @@
       </div>
     </div>
 
+    <div class="vp-wiki" id="wikiBox" style="display:none;"></div>
     <div class="vp-count" id="countLabel"></div>
     <div id="shelves"></div>
     <div class="vp-grid" id="grid"></div>
@@ -441,6 +444,24 @@
       const bar=document.getElementById('activeBar');
       if(parts.length){ document.getElementById('activeText').textContent=parts.join(' / '); bar.style.display='flex'; }
       else bar.style.display='none';
+      renderWiki();
+    }
+
+    // 作業で絞ったときだけ、有志の整備Wiki（外部サイト）の関連記事を添える。対応表は wiki-links.json（finder・torque と共有）。
+    var WIKI=null;
+    fetch('/wiki-links.json').then(r=>r.ok?r.json():null).then(wl=>{
+      if(!wl)return;
+      const map={};
+      (wl.pages||[]).forEach(p=>(p.video||[]).forEach(slug=>{(map[slug]=map[slug]||[]).push({u:wl.base+p.id+'.html',t:p.t});}));
+      WIKI=map; renderWiki();
+    }).catch(()=>{});
+    function renderWiki(){
+      const box=document.getElementById('wikiBox');
+      const list=(WIKI&&state.part&&WIKI[state.part])||[];
+      if(!list.length){box.style.display='none';box.innerHTML='';return;}
+      box.innerHTML='📚 文章と写真で読むなら、有志の整備Wiki（外部サイト）にも: '
+        +list.slice(0,6).map(w=>`<a href="${esc(w.u)}" target="_blank" rel="noopener">${esc(w.t)}</a>`).join('、');
+      box.style.display='block';
     }
 
     function cardHtml(v){

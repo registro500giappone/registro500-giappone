@@ -289,6 +289,10 @@
       margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--rg-border);
       font-size: 0.72rem; color: var(--rg-muted);
     }
+    .tq-wiki {
+      margin-top: 6px; font-size: 0.78rem; color: var(--rg-muted); line-height: 1.6;
+    }
+    .tq-wiki a { color: var(--rg-accent); }
 
     .tq-empty-msg {
       text-align: center; color: var(--rg-muted); font-size: 0.9rem;
@@ -883,6 +887,18 @@
       }
     }
 
+    var wf = item.fits || {};
+    var fits500 = wf.engine
+      ? wf.engine.some(function (x) { return x === 'e500' || engineHasForm('e500', x); })
+      : (!wf.chassis || wf.chassis.indexOf('500') !== -1);
+    var wikiLinks = fits500 && WIKI && WIKI[item.name];
+    if (wikiLinks && wikiLinks.length) {
+      html += '<div class="tq-wiki">作業の手順・体験談は整備Wiki（有志の外部サイト）で: '
+            + wikiLinks.map(function (w) {
+                return '<a href="/' + esc(w.u) + '" target="_blank" rel="noopener">' + esc(w.t) + '</a>';
+              }).join('、') + '</div>';
+    }
+
     html += '</div>';
     return html;
   }
@@ -1446,6 +1462,24 @@
         });
       }
     });
+  }
+
+  var WIKI = null;
+  if (!I18N_DICT) {
+    fetch('wiki-links.json?v=' + DATA_VERSION)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (wl) {
+        if (!wl) return;
+        var map = {};
+        (wl.pages || []).forEach(function (p) {
+          (p.torque || []).forEach(function (name) {
+            (map[name] = map[name] || []).push({ u: wl.base + p.id + '.html', t: p.t });
+          });
+        });
+        WIKI = map;
+        if (DATA) renderList();
+      })
+      .catch(function () {});
   }
 
   Promise.all([
