@@ -207,9 +207,11 @@
     .btn-join:hover { opacity: 0.8; }
     
     .participants-list { font-size: 0.85rem; color: #666; flex-grow: 1; line-height: 1.5; padding-top: 4px; }
-    .participant-link { color: var(--accent); text-decoration: none; font-weight: 500; margin-right: 3px; display: inline-block; }
-    .participant-link:hover { text-decoration: underline; }
-    .participant-link:not(:last-child):after { content: ","; color: #666; }
+    /* 参加した人＝トップの一覧と同じ正方形のメイン写真＋ハンドルネーム */
+    .part-cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 10px 8px; margin-top: 4px; }
+    .participant-link { display: block; min-width: 0; color: var(--accent); text-decoration: none; font-weight: 500; font-size: 0.78rem; line-height: 1.35; text-align: center; overflow-wrap: anywhere; }
+    .participant-link img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; background: #d6c9b0; margin-bottom: 3px; }
+    a.participant-link:hover { text-decoration: underline; }
 
     .part-block { margin-top: 10px; }
     .part-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -640,6 +642,7 @@
       document.getElementById('evSubtitle').textContent = 'FIAT 126 イベント・ミーティング情報';
     }
     loadSlugs();
+    loadPartCars();
     initFromCache();
     fetchEvents();
     fetchFeed();
@@ -988,10 +991,38 @@
 
   // ---- 参加する／見に行く（全国の催し・通常のイベント共通） ----
   function partMode(p) { return p.Mode === 'watch' ? 'watch' : 'join'; }
+  // 参加した人の車のメイン写真と今のハンドルネーム（車の登録番号 → 情報）。写真はトップの一覧と同じ
+  // 小さな写真（card-thumbs/）を使い、対応表に無い車は元の写真。届くまで・読めないときは表明時の名前で出す。
+  let partCars = null;
+  async function loadPartCars() {
+    try {
+      const [{ data, error }, thumbs] = await Promise.all([
+        supabaseClient.from('cars').select('document_id, handle_name, photo_main'),
+        fetch('/card-thumbs/map.json').then(r => r.ok ? r.json() : {}).catch(() => ({}))
+      ]);
+      if (error) throw error;
+      const map = {};
+      (data || []).forEach(c => {
+        const t = c.photo_main && thumbs[c.photo_main];
+        map[c.document_id] = { name: c.handle_name, photo: c.photo_main || '', src: t ? '/card-thumbs/' + t : (c.photo_main || '') };
+      });
+      partCars = map;
+    } catch (e) { console.error(e); partCars = {}; }
+    if (allEventsData.length) renderEvents();
+  }
+  // 小さな写真が駄目なら元の写真へ、それも駄目なら No Image へ
+  function partImgErr(img) {
+    const orig = img.dataset.orig;
+    if (orig && img.getAttribute('src') !== orig) img.src = orig;
+    else { img.onerror = null; img.src = NO_IMAGE_URL; }
+  }
   function nameLinks(list) {
-    return list.map(p => p.OwnerID === 'ADMIN'
-      ? `<span class="participant-link">${esc(p.HandleName)}</span>`
-      : `<a href="/detail?doc=${encodeURIComponent(p.OwnerID)}" target="_blank" class="participant-link">${esc(p.HandleName)}</a>`).join('');
+    return '<div class="part-cars">' + list.map(p => {
+      if (p.OwnerID === 'ADMIN') return `<span class="participant-link">${esc(p.HandleName)}</span>`;
+      const car = partCars && partCars[p.OwnerID];
+      const src = car && car.src ? car.src : (partCars ? NO_IMAGE_URL : '');
+      return `<a href="/detail?doc=${encodeURIComponent(p.OwnerID)}" target="_blank" class="participant-link"><img ${src ? `src="${esc(src)}"` : ''} data-orig="${esc(car ? car.photo : '')}" alt="" loading="lazy" onerror="partImgErr(this)">${esc((car && car.name) || p.HandleName)}</a>`;
+    }).join('') + '</div>';
   }
   // o = { kind: 'event'|'feed', id, canJoin, canWatch }。参加した人と見に行く人は分けて並べる
   function partBlockHtml(o, participants, isPast) {
@@ -1010,8 +1041,8 @@
     }
     const joins = sorted.filter(p => partMode(p) === 'join');
     const watches = sorted.filter(p => partMode(p) === 'watch');
-    const names = (joins.length ? `<div class="part-names">✋ 参加　${nameLinks(joins)}</div>` : '')
-      + (watches.length ? `<div class="part-names">👀 見に行く　${nameLinks(watches)}</div>` : '');
+    const names = (joins.length ? `<div class="part-names">✋ 参加${nameLinks(joins)}</div>` : '')
+      + (watches.length ? `<div class="part-names">👀 見に行く${nameLinks(watches)}</div>` : '');
     return (actions || names) ? `<div class="part-block">${actions}${names}</div>` : '';
   }
 

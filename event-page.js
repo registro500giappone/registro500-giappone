@@ -183,6 +183,40 @@ function updateJoinButton(rows){
   wbtn.style.display = 'block';
 }
 
+// 参加した人の車のメイン写真と今のハンドルネーム。写真はトップの一覧と同じ小さな写真（card-thumbs/）を使い、
+// 対応表に無い車（登録したばかりなど）は元の写真。読めなければ名前だけで出す（参加者の表示は止めない）。
+let rgCardThumbs = null;
+async function fetchPartCars(rows){
+  const ids = [...new Set(rows.map((r) => r.car_id).filter((id) => id && id !== 'ADMIN'))];
+  if (!ids.length) return {};
+  try {
+    if (!rgCardThumbs) rgCardThumbs = fetch('/card-thumbs/map.json').then((r) => r.ok ? r.json() : {}).catch(() => ({}));
+    const [{ data }, thumbs] = await Promise.all([
+      supabaseClient.from('cars').select('document_id, handle_name, photo_main').in('document_id', ids),
+      rgCardThumbs
+    ]);
+    const map = {};
+    for (const c of data || []) {
+      const t = c.photo_main && thumbs[c.photo_main];
+      map[c.document_id] = { name: c.handle_name, photo: c.photo_main || '', src: t ? '/card-thumbs/' + t : (c.photo_main || '') };
+    }
+    return map;
+  } catch (e) { console.error(e); return {}; }
+}
+
+function partPhoto(car){
+  const img = document.createElement('img');
+  img.alt = '';
+  img.loading = 'lazy';
+  // 小さな写真が駄目なら元の写真へ、それも駄目なら No Image へ
+  img.onerror = () => {
+    if (car && car.photo && img.getAttribute('src') !== car.photo) img.src = car.photo;
+    else { img.onerror = null; img.src = NO_IMAGE_URL; }
+  };
+  img.src = (car && car.src) || NO_IMAGE_URL;
+  return img;
+}
+
 async function refreshParticipants(){
   const box = document.getElementById('participants');
   const head = document.getElementById('joinHead');
@@ -196,9 +230,10 @@ async function refreshParticipants(){
     if (error) ({ data: rows, error } = await q('car_id, handle_name'));   // mode 列が無い間
     if (error) throw error;
     const list = rows || [];
+    const cars = await fetchPartCars(list);
     const joins = list.filter((r) => r.mode !== 'watch');
     const watches = list.filter((r) => r.mode === 'watch');
-    // 名前から愛車のページへ行けるようにする。オーナー同士が繋がるための
+    // 写真と名前から愛車のページへ行けるようにする。オーナー同士が繋がるための
     // 導線で、ここがこのサイトの本筋（検索流入はあくまで副次的）。
     // 同じタブで開くので、detail 側の戻るボタン（fab-nav.js）でも
     // ブラウザの戻るでも、このイベントページへ帰ってこられる。
@@ -211,7 +246,9 @@ async function refreshParticipants(){
         const el = document.createElement(linkable ? 'a' : 'span');
         el.className = 'name';
         if (linkable) el.href = '/detail?doc=' + encodeURIComponent(row.car_id);
-        el.textContent = row.handle_name || '(名称未設定)';
+        const car = cars[row.car_id];
+        if (linkable) el.appendChild(partPhoto(car));
+        el.appendChild(document.createTextNode((car && car.name) || row.handle_name || '(名称未設定)'));
         wrap.appendChild(el);
       }
       return wrap;
