@@ -29,19 +29,19 @@
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;line-height:1.7;-webkit-text-size-adjust:100%}
-.wrap{max-width:960px;margin:0 auto;padding:12px 16px 64px}
+.wrap{max-width:1240px;margin:0 auto;padding:12px 16px 64px}
 .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 .topbar a{color:var(--sub);text-decoration:none;font-size:13px}
 h1{font-size:21px;margin:0;color:var(--deep);letter-spacing:.04em}
 p.lead{font-size:13px;color:var(--sub);margin:2px 0 10px}
 .layout{display:grid;grid-template-columns:1fr;gap:12px}
-@media(min-width:860px){.layout{grid-template-columns:1.35fr 1fr;align-items:start}.stagebox{position:sticky;top:10px}}
-
-@media(max-width:859px){.layout{display:block}.panel{margin-top:12px}.stagebox{display:contents}.layout .stage{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;aspect-ratio:auto;height:min(40svh,75vw);box-shadow:0 6px 14px rgba(0,0,0,.45)}.layout .viewbar{margin-top:8px}}
-.stage{position:relative;width:100%;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:#cfc4ae;border:1px solid var(--line);touch-action:none}
+@media(min-width:860px){.layout{grid-template-columns:minmax(0,1.9fr) minmax(340px,1fr);align-items:start}.stage{aspect-ratio:16/10!important;max-height:calc(100svh - 190px);min-height:380px}.stagebox{position:sticky;top:10px}}
+.stage{position:relative;width:100%;aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:#e6e1d8;border:1px solid var(--line);touch-action:none}
 .stage canvas{display:block;width:100%;height:100%}
 .loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#7c7263;font-size:14px}
-.viewbar{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.viewbar{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:safe center;gap:4px;padding:0 10px;overflow-x:auto;scrollbar-width:none;pointer-events:none}
+.viewbar button{pointer-events:auto;background:rgba(255,255,255,.82);color:#3a352d;border-color:transparent;box-shadow:0 2px 8px rgba(60,50,35,.14);min-height:34px;white-space:nowrap}
+.viewbar button[aria-pressed="true"]{background:#3a352d;color:#fff}
 button,.btn{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;cursor:pointer}
 button[aria-pressed="true"]{background:var(--deep);color:var(--paper);border-color:var(--deep)}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -71,6 +71,15 @@ input[type=text]{font:inherit;width:70px;padding:4px 8px;border:1px solid var(--
 #shot{position:fixed;inset:0;background:rgba(0,0,0,.78);display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;z-index:10;padding:16px}
 #shot img{max-width:100%;max-height:78vh;border-radius:10px}
 #shot p{color:#fff;font-size:13px;margin:0}
+
+.tabs{display:none}
+@media(max-width:859px){.layout{display:flex;flex-direction:column;gap:0}.stagebox{display:contents}
+.layout .stage{order:1;position:sticky;top:0;z-index:5;aspect-ratio:auto;height:min(42svh,82vw);width:auto;margin:0 -16px;border-radius:0;border-width:1px 0;flex:none}
+.panel{order:2;border:0;background:none;padding:0}.actbar{order:3}.golist{order:4}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:0 -16px;padding:10px 16px;position:sticky;top:min(42svh,82vw);z-index:4;background:var(--paper);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}.tabs button{flex:none;min-height:40px;padding:6px 14px}
+.panel summary{display:none}.panel details{border:0}.panel details[open]{min-height:212px;padding-top:4px}
+.sw{width:40px;height:40px}.row button:not(.sw){min-height:40px}input[type=color]{width:48px;height:40px}}
 </style>
 </head>
 <body>
@@ -81,13 +90,14 @@ input[type=text]{font:inherit;width:70px;padding:4px 8px;border:1px solid var(--
 
   <div class="layout">
     <div class="stagebox">
-      <div class="stage" id="stage"><div class="loading" id="loading">Loading the 3D model...</div></div>
-      <div class="viewbar">
-        <button data-view="f34">Front three-quarter</button>
-        <button data-view="side">Side</button>
-        <button data-view="rear34">Rear three-quarter</button>
-        <button data-view="top">Top</button>
-        <button id="spin" aria-pressed="false">Auto-rotate</button>
+      <div class="stage" id="stage"><div class="loading" id="loading">Loading the 3D model...</div>
+        <div class="viewbar">
+          <button data-view="f34">Front three-quarter</button>
+          <button data-view="side">Side</button>
+          <button data-view="rear34">Rear three-quarter</button>
+          <button data-view="top">Top</button>
+          <button id="spin" aria-pressed="false">Auto-rotate</button>
+        </div>
       </div>
       <div class="actbar">
         <button id="save" class="act primary">Make a picture</button>
@@ -98,7 +108,8 @@ input[type=text]{font:inherit;width:70px;padding:4px 8px;border:1px solid var(--
       <p class="golist"><a href="/en/paint-notebook/gallery">See the Paint Gallery →</a></p>
     </div>
 
-    <div class="panel">
+    <div class="panel" id="panel">
+      <nav class="tabs" id="tabs"></nav>
       <details open="" data-cam="f34">
         <summary>Body colour</summary>
         <div class="row" id="bodySw"><label class="cap">Original colour (<span id="colName">Bianco 233</span>)</label></div>
@@ -183,45 +194,43 @@ input[type=text]{font:inherit;width:70px;padding:4px 8px;border:1px solid var(--
 <script type="module">
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
-import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {DEF, PAT_SIZE, PROVINCES, COLORS, cleanText, cleanPlate, readHash, loadCar} from '/paint-notebook/car126.js?v=20';
+import {DEF, PAT_SIZE, PROVINCES, COLORS, cleanText, cleanPlate, readHash, loadCar} from '/paint-notebook/car126.js?v=22';
+import {studioEnvironment, studioBackdrop, floorShadow, keyLight, studioMaterials, viewMover} from '/paint-notebook/studio.js?v=1';
 import {mountPost} from '/paint-notebook/post.js?v=9';
 
 const S = readHash();
 
 const stage = document.getElementById('stage');
 const renderer = new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setPixelRatio(Math.min(Math.max(devicePixelRatio,1.5),2));
 renderer.toneMapping = THREE.NeutralToneMapping;
 stage.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xcfc4ae);
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(),0.04).texture;
+scene.background = studioBackdrop();
+scene.environment = studioEnvironment(renderer); scene.environmentIntensity = 0.85;
 const cam = new THREE.PerspectiveCamera(30,4/3,0.1,200);
 const controls = new OrbitControls(cam, renderer.domElement);
-controls.target.set(0,1.45,0.15);
-controls.enableDamping = true; controls.minDistance = 9; controls.maxDistance = 32;
+controls.target.set(0,1.32,0.15);
+controls.enableDamping = true; controls.minDistance = 7; controls.maxDistance = 32;
 controls.maxPolarAngle = Math.PI*0.49; controls.enablePan = false; controls.autoRotateSpeed = 1.6;
 
-{
-  const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
-  const gr=g.createRadialGradient(128,128,10,128,128,128); gr.addColorStop(0,'rgba(0,0,0,.55)'); gr.addColorStop(1,'rgba(0,0,0,0)');
-  g.fillStyle=gr; g.fillRect(0,0,256,256);
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(4.6,9.4), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
-  m.rotation.x=-Math.PI/2; m.position.set(0,0.005,0.15); scene.add(m);
-}
+const mover = viewMover(cam, controls, renderer.domElement);
 
 let car = null;
 loadCar('/paint-notebook/fiat126.glb').then(c => {
   car = c; scene.add(c.root); c.update();
+  studioMaterials(c.mats); scene.add(floorShadow(renderer, c.root)); keyLight(renderer, scene, c.root);
   document.getElementById('loading').remove();
-  apply(); setView('f34');
+  apply(); setView('f34',true);
 }).catch(e => { console.error(e); document.getElementById('loading').textContent='3Dモデルを読み込めませんでした。'; });
 
 function apply(){
-  if(car) car.apply(S);
+  fade=null; if(car) car.apply(S);
   syncUI(); writeHash();
 }
+let fade=null;
+function fadeBody(from,to){ if(car && !matchMedia('(prefers-reduced-motion: reduce)').matches) fade={a:new THREE.Color(from),b:new THREE.Color(to),t0:performance.now()}; }
+function stepFade(){ if(!fade) return; const k=Math.min(1,(performance.now()-fade.t0)/400); car.setBody(fade.a.clone().lerp(fade.b,k)); if(k===1) fade=null; }
 function writeHash(){
   const h=new URLSearchParams();
   for(const k in DEF){ if(S[k]!==DEF[k]) h.set(k,S[k]); }
@@ -229,7 +238,7 @@ function writeHash(){
 }
 
 const $=id=>document.getElementById(id);
-COLORS.forEach(([c,name])=>{ const b=document.createElement('button'); b.className='sw'; b.style.background=c; b.dataset.c=c; b.title=name; b.setAttribute('aria-label',name); b.onclick=()=>{S.bc=c; apply();}; $('bodySw').appendChild(b); });
+COLORS.forEach(([c,name])=>{ const b=document.createElement('button'); b.className='sw'; b.style.background=c; b.dataset.c=c; b.title=name; b.setAttribute('aria-label',name); b.onclick=()=>{ const from=S.bc; S.bc=c; apply(); fadeBody(from,c); }; $('bodySw').appendChild(b); });
 const bindColor=(id,key)=>$(id).addEventListener('input',e=>{S[key]=e.target.value; apply();});
 bindColor('bodyCol','bc'); bindColor('roofCol','rc'); bindColor('stCol','sc'); bindColor('sdCol','sdc');
 bindColor('rimCol','rim');
@@ -288,14 +297,16 @@ function syncUI(){
   $('np').setAttribute('aria-pressed',!!S.np); $('plV').value=S.pv; if(document.activeElement!==$('plN')) $('plN').value=S.pn; if(document.activeElement!==$('plL')) $('plL').value=S.pl;
 }
 
-const VIEWS={f34:[35,14,14.5],side:[90,4,15],rear34:[215,16,14.5],top:[20,70,17]};
-function setView(k){
-  const [az,el,d]=VIEWS[k], a=az*Math.PI/180, e=el*Math.PI/180, t=controls.target;
-  cam.position.set(t.x+d*Math.cos(e)*Math.sin(a), t.y+d*Math.sin(e), t.z+d*Math.cos(e)*Math.cos(a));
-  controls.update();
-}
+const VIEWS={f34:[35,12,12.2,17],side:[90,4,11.4,18.2],rear34:[215,14,12.2,17],top:[24,62,20,17]};
+function setView(k,now){ const [az,el,v,h]=VIEWS[k]; mover.go(az,el,Math.max(v,h/cam.aspect),now); }
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));
 document.querySelectorAll('details[data-cam]').forEach(d=>d.addEventListener('toggle',()=>{ if(d.open) setView(d.dataset.cam); }));
+{ const ds=[...document.querySelectorAll('#panel details')];
+  const mark=()=>ds.forEach(d=>d._tab.setAttribute('aria-pressed',d.open));
+  ds.forEach(d=>{ const b=d._tab=document.createElement('button'); b.type='button'; b.textContent=d.querySelector('summary').textContent.trim(); $('tabs').appendChild(b);
+    b.onclick=()=>{ if(d.open){ if(d.dataset.cam) setView(d.dataset.cam); } else d.open=true; b.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'}); };
+    d.addEventListener('toggle',()=>{ if(d.open) ds.forEach(o=>{ if(o!==d) o.open=false; }); mark(); }); });
+  mark(); }
 $('spin').onclick=()=>{controls.autoRotate=!controls.autoRotate; $('spin').setAttribute('aria-pressed',controls.autoRotate);};
 const shareText=()=>'#registro500giappone https://www.registro500.com/en/paint-notebook/126'+location.hash;
 function stamp(src){ const c=document.createElement('canvas'); c.width=src.width; c.height=src.height; const x=c.getContext('2d'); x.drawImage(src,0,0);
@@ -323,7 +334,7 @@ $('share').onclick=async()=>{ if(canShareUrl){ const r=shotNow(); navigator.shar
 
 function resize(){ const w=stage.clientWidth, h=stage.clientHeight; renderer.setSize(w,h,false); cam.aspect=w/h; cam.updateProjectionMatrix(); }
 new ResizeObserver(resize).observe(stage); resize();
-renderer.setAnimationLoop(()=>{ controls.update(); renderer.render(scene,cam); });
+renderer.setAnimationLoop(()=>{ mover.step(); stepFade(); controls.update(); renderer.render(scene,cam); });
 window.__paint={S,apply,setView,cam,controls,scene,THREE,get car(){return car;}};
 </script>
 
