@@ -547,5 +547,5 @@ export async function loadCar(url){
   }
   function setHeadlights(k){ headMats.forEach(m=>{ m.emissive.set(0xfff1d6); m.emissiveIntensity=k*6; }); }
 
-  return {root, apply, update, setBody, wheels, heads, setHeadlights, doorsMesh};
+  return {mats:{paint:[bodyMat,roofMat],glass:glassMat}, root, apply, update, setBody, wheels, heads, setHeadlights, doorsMesh};
 }
