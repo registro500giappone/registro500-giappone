@@ -504,5 +504,5 @@ export async function loadCar(url){
     if(curS && curS.rim==='body' && rimMat) rimMat.color.set(col);
   }
   function setHeadlights(k){ headMats.forEach(m=>{ m.emissive.set(0xfff1d6); m.emissiveIntensity=Math.max(0.05,k*6); }); }
-  return {root, apply, update, setBody, wheels, heads, setHeadlights, bodyMesh};
+  return {mats:{paint:[bodyMat],glass:glassMat}, root, apply, update, setBody, wheels, heads, setHeadlights, bodyMesh};
 }
