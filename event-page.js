@@ -132,9 +132,28 @@ function formUrl(form){
   }
   return u.href;
 }
+// 参加表明できない人（車両を登録していない・対象車種以外）の入口。車両を登録した人がログインしている間は出さない。
+// 申し込みが必要なイベントなので「見に行く」は隠す（.has-form）。
+function updateFormGuest(form){
+  document.getElementById('joinBtn').parentElement.classList.add('has-form');
+  let g = document.getElementById('formGuest');
+  if (myCarId) { if (g) g.remove(); return; }
+  if (g) return;
+  g = document.createElement('p');
+  g.id = 'formGuest';
+  g.className = 'join-hint';
+  const a = document.createElement('a');
+  a.href = form.url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = '車両を登録していない方・対象車種以外の方の申し込みはこちら';
+  g.appendChild(a);
+  document.getElementById('joinHint').after(g);
+}
 // 「参加する」を表明した人にだけ、ボタンのすぐ下へ案内を出す
 function updateFormStep(joined){
   const form = EVENT_FORMS[EVENT_ID];
+  if (form) updateFormGuest(form);
   let box = document.getElementById('formStep');
   if (!form || !joined) { if (box) box.remove(); return; }
   if (!box) {
