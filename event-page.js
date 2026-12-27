@@ -120,6 +120,40 @@ let currentUser = null;
 let myCarId = null;
 let myCarHandle = null;
 
+// 参加表明のあとに外部の申し込みフォームへ案内するイベントだけ、ここに足す（載せていないイベントの表示は変わらない）。
+// url＝Googleフォームの回答用URL（…/viewform）／handleEntry＝ハンドルネーム欄の番号（entry.数字）。
+const EVENT_FORMS = {};
+
+function formUrl(form){
+  const u = new URL(form.url);
+  if (form.handleEntry && myCarHandle) {
+    u.searchParams.set('usp', 'pp_url');
+    u.searchParams.set(form.handleEntry, myCarHandle);
+  }
+  return u.href;
+}
+// 「参加する」を表明した人にだけ、ボタンのすぐ下へ案内を出す
+function updateFormStep(joined){
+  const form = EVENT_FORMS[EVENT_ID];
+  let box = document.getElementById('formStep');
+  if (!form || !joined) { if (box) box.remove(); return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'formStep';
+    box.className = 'form-step';
+    const p = document.createElement('p');
+    p.textContent = 'あと1つ、参加申し込みをお願いします';
+    const a = document.createElement('a');
+    a.className = 'btn-join';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = '申し込みフォームへ進む';
+    box.append(p, a);
+    document.getElementById('joinBtn').after(box);
+  }
+  box.querySelector('a').href = formUrl(form);
+}
+
 // ── ログインモーダルを開く・閉じる。中のログイン欄（メールの確認コード）は共通の rg-login.js ──
 let loginUi = null;
 function openLoginModal(){
@@ -152,6 +186,7 @@ function updateJoinButton(rows){
   const hint = document.getElementById('joinHint');
   if (!btn || rgIsPast) return;  // 終了したイベントには参加ボタンを出さない
   hint.style.display = 'none';
+  updateFormStep(false);
   if (!currentUser) {
     btn.textContent = '✋ 参加する';
     btn.classList.remove('joined');
@@ -175,6 +210,7 @@ function updateJoinButton(rows){
   const myMode = mine ? (mine.mode === 'watch' ? 'watch' : 'join') : '';
   btn.textContent = myMode === 'join' ? '✅ 参加予定です' : '✋ 参加する';
   btn.classList.toggle('joined', myMode === 'join');
+  updateFormStep(myMode === 'join');
   btn.onclick = () => setMode('join');
   btn.style.display = 'block';
   wbtn.textContent = myMode === 'watch' ? '✅ 見に行く予定です' : '👀 見に行く';
