@@ -186,6 +186,11 @@ def find_prefecture(location: str):
     return None
 
 
+# 写真を出すイベントだけ、ここに足す（載せていないイベントの出力は変わらない）。
+# {イベントID: {"img": ページの先頭の写真, "og": 共有カード用 1200x630, "alt": 説明, "cap": 写真の下の一言}}
+EVENT_VISUALS = {}
+
+
 def build_jsonld(ev, start, end, url):
     """schema.org/Event。推測で埋めないのが原則。
 
@@ -258,6 +263,9 @@ def render(ev, slug, start, end, noindex=False) -> str:
     last_day = (end or start).strftime("%Y-%m-%d")
 
     # 車種バッジは一覧カードと同じ配色に揃える（ページごとに色が違うと別サイトに見える）
+    visual = EVENT_VISUALS.get(ev["id"])
+    visual_html = (f'\n    <figure class="ev-photo"><img src="{e(visual["img"])}" alt="{e(visual["alt"])}" width="1440" height="810">'
+                   f'<figcaption>{e(visual["cap"])}</figcaption></figure>') if visual else ""
     badge = ""
     if ev.get("target_car_type") == "500":
         badge = '<span class="badge b500">500</span>'
@@ -319,7 +327,7 @@ def render(ev, slug, start, end, noindex=False) -> str:
 <meta property="og:title" content="{e(name)}">
 <meta property="og:description" content="{e(summary)}">
 <meta property="og:url" content="{url}">
-<meta property="og:image" content="{SITE_BASE}/og/garage-ja.jpg">
+<meta property="og:image" content="{SITE_BASE}{visual['og'] if visual else '/og/garage-ja.jpg'}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:site_name" content="Registro500 Giappone">
@@ -344,7 +352,7 @@ def render(ev, slug, start, end, noindex=False) -> str:
   <a class="brand" href="/">Registro500</a>
 </nav>
 <div class="page">
-  <article class="card">
+  <article class="card">{visual_html}
     <div class="hero" id="hero" data-last-day="{last_day}">
       <div id="heroDate">
       <div class="hero-y">{start.year}年</div>
