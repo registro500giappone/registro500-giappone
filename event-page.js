@@ -132,22 +132,36 @@ function formUrl(form){
   }
   return u.href;
 }
-// 参加表明できない人（車両を登録していない・対象車種以外）の入口。車両を登録した人がログインしている間は出さない。
+// 入口を2つに分ける。登録済みのオーナー＝参加表明から／未登録の方・テーマ車種以外の方＝フォームへ直接。
+// 車両を登録した人がログインしている間は分ける必要がないので、どちらの見出しも出さない。
 // 申し込みが必要なイベントなので「見に行く」は隠す（.has-form）。
 function updateFormGuest(form){
-  document.getElementById('joinBtn').parentElement.classList.add('has-form');
+  const joinBtn = document.getElementById('joinBtn');
+  joinBtn.parentElement.classList.add('has-form');
+  let own = document.getElementById('formOwner');
+  if (currentUser) { if (own) own.remove(); }
+  else if (!own) {
+    own = document.createElement('p');
+    own.id = 'formOwner';
+    own.className = 'form-who';
+    own.textContent = 'Registro500／126に登録済みのオーナーはこちら';
+    joinBtn.before(own);
+  }
   let g = document.getElementById('formGuest');
   if (myCarId) { if (g) g.remove(); return; }
   if (g) return;
-  g = document.createElement('p');
+  g = document.createElement('div');
   g.id = 'formGuest';
-  g.className = 'join-hint';
+  const p = document.createElement('p');
+  p.className = 'form-who';
+  p.textContent = '未登録の方・テーマ車種以外のお車の方はこちら';
   const a = document.createElement('a');
+  a.className = 'btn-join joined';
   a.href = form.url;
   a.target = '_blank';
   a.rel = 'noopener';
-  a.textContent = '車両を登録していない方・対象車種以外の方の申し込みはこちら';
-  g.appendChild(a);
+  a.textContent = '申し込みフォームへ進む';
+  g.append(p, a);
   document.getElementById('joinHint').after(g);
 }
 // 「参加する」を表明した人にだけ、ボタンのすぐ下へ案内を出す
