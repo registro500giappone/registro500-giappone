@@ -84,6 +84,9 @@
     wrap.appendChild(car);
     // fill:'forwards'＝終わってから後始末までの1コマで、開始位置に戻ったり文字が消えたりしないように
     anims.push(car.animate(frames, { duration: T_END * 1000, easing: 'linear', fill: 'forwards' }));
+    // お正月の飾り（newyear-logo.js）があれば、車と同じ動きで一緒に走らせる
+    var deco = wrap.parentNode.querySelector('.ny-deco');
+    if (deco) { deco.style.transformOrigin = L.org; anims.push(deco.animate(frames, { duration: T_END * 1000, easing: 'linear', fill: 'forwards' })); }
     anims[0].onfinish = restore;
   }
 
