@@ -139,7 +139,9 @@ let myCarHandle = null;
 
 // 参加表明のあとに外部の申し込みフォームへ案内するイベントだけ、ここに足す（載せていないイベントの表示は変わらない）。
 // url＝Googleフォームの回答用URL（…/viewform）／handleEntry＝ハンドルネーム欄の番号（entry.数字）。
-const EVENT_FORMS = {};
+const EVENT_FORMS = {
+  'EVT_1798517819000': { url: 'https://docs.google.com/forms/d/e/1FAIpQLSdc1-ZuCexFTL71dBHT0mSX_203Q7KcFmtuho9kbmseADxVQQ/viewform', handleEntry: 'entry.1413479534' },
+};
 
 function formUrl(form){
   const u = new URL(form.url);

@@ -100,7 +100,7 @@ def main():
                            {"event_date": f"gte.{today}T00:00:00+09:00"}, "order=event_date.asc")   # JST の今日0時から（素の日付だと UTC 0時＝JST 9時になり当日分が漏れる）
     soon = today + timedelta(days=EVENT_AHEAD_DAYS)
     events = [e for e in ev_raw
-              if not e.get("feed_id")
+              if not e.get("feed_id") and e["id"] != "EVT_1798517819000"   # 一覧に出さないイベント（gen_event_pages.py の UNLISTED_EVENTS と同じ）
               and (e["created_at"] >= since or jst_date(e["event_date"]) <= soon)]
 
     # 4. 旅手帳＝この1週間（前の土曜〜今日）に一般公開になった回。⛔先行（early）は載せない

@@ -1251,7 +1251,7 @@
         cnt(sb.from('owner_articles').select('id', head).eq('car_id', id)),
         sb.from('event_participants').select('event_id').eq('car_id', id).then(r => (r.error ? [] : (r.data || []).map(x => x.event_id)), () => []),
         cnt(sb.from('car_history').select('kind', head).eq('car_id', id).eq('kind', 'updated')),
-        sb.from('events').select('id, event_name, event_date, target_car_type').gte('event_date', jst(Date.now())).lte('event_date', jst(Date.now() + 30 * 864e5))
+        sb.from('events').select('id, event_name, event_date, target_car_type').neq('id', 'EVT_1798517819000').gte('event_date', jst(Date.now())).lte('event_date', jst(Date.now() + 30 * 864e5))
           .order('event_date', { ascending: true }).limit(10).then(r => (r.error ? [] : (r.data || [])), () => []),
         // 全国のイベント情報のうち、申込締切が今日から14日以内のもの（締切を過ぎたものは出さない）
         sb.from('feed_events').select('name, start_date, entry_deadline, site_levels, status, row_type').gte('entry_deadline', jst(Date.now())).lte('entry_deadline', jst(Date.now() + 14 * 864e5))
@@ -1970,7 +1970,7 @@
         const participantRows = (participantRes.status === 'fulfilled' && participantRes.value.data) || [];
         const eventIds = participantRows.map(r => r.event_id).filter(Boolean);
         if (eventIds.length > 0) {
-          const { data: evs } = await supabaseClient.from('events').select('id, event_name, event_date').in('id', eventIds);
+          const { data: evs } = await supabaseClient.from('events').select('id, event_name, event_date').in('id', eventIds).neq('id', 'EVT_1798517819000');   // 一覧に出さないイベント（gen_event_pages.py の UNLISTED_EVENTS と同じ）
           const slugs = (slugsRes.status === 'fulfilled' && slugsRes.value) || {};
           (evs || []).forEach(ev => {
             if (!ev.event_date) return;

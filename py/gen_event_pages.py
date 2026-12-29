@@ -188,7 +188,13 @@ def find_prefecture(location: str):
 
 # 写真を出すイベントだけ、ここに足す（載せていないイベントの出力は変わらない）。
 # {イベントID: {"img": ページの先頭の写真, "og": 共有カード用 1200x630, "alt": 説明, "cap": 写真の下の一言}}
-EVENT_VISUALS = {}
+EVENT_VISUALS = {
+    "EVT_1798517819000": {"img": "/img/event-regichin-festa-2027.jpg", "og": "/og/event-regichin-festa-2027.jpg",
+        "alt": "昨年2月、GREEN NUTSに並んだチンクエチェント", "cap": "昨年2月の集まりの様子（GREEN NUTS）"},
+}
+# 個別ページは作るが、検索避けを入れて sitemap・確認用一覧に載せないイベント。
+# 一覧に出さないイベント（gen_event_pages.py の UNLISTED_EVENTS と同じ）
+UNLISTED_EVENTS = {"EVT_1798517819000"}
 
 
 def build_jsonld(ev, start, end, url):
@@ -550,6 +556,8 @@ FEED_INDEX_MIN = 3
 
 def is_hidden_from_search(ev, counts):
     """feed_id の無い行は常に False（出力を変えない）。"""
+    if ev["id"] in UNLISTED_EVENTS:
+        return True
     return bool(ev.get("feed_id")) and counts.get(ev["id"], 0) < FEED_INDEX_MIN
 
 

@@ -863,10 +863,10 @@
           )
         `;
       let { data, error } = await supabaseClient.from('events')
-        .select(evSelect(',FeedID:feed_id', ',Mode:mode'))
+        .select(evSelect(',FeedID:feed_id', ',Mode:mode')).neq('id', 'EVT_1798517819000')   // 一覧に出さないイベント（gen_event_pages.py の UNLISTED_EVENTS と同じ）
         .order('event_date', { ascending: true });
       if (error) {
-        ({ data, error } = await supabaseClient.from('events').select(evSelect('', ''))
+        ({ data, error } = await supabaseClient.from('events').select(evSelect('', '')).neq('id', 'EVT_1798517819000')
           .order('event_date', { ascending: true }));
       }
       if (error) throw error;
