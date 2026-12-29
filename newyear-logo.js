@@ -4,8 +4,24 @@
 // 置き場所＝ロゴの <img> の直後・logo-arrive.js より前に同期で読む。
 (function () {
   'use strict';
-  var day = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
-  if (!(day >= '2027-01-01' && day <= '2027-01-03') && !/[?&]newyear=1(&|$)/.test(location.search)) return;
+  function on() { var d = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); return d >= '2027-01-01' && d <= '2027-01-03'; }
+  var forced = /[?&]newyear=1(&|$)/.test(location.search), was = on();
+  // 開いたままの画面も、元日0時と4日0時に自動で切り替える＝30秒ごとと画面に戻ったときに日付を見直し、境目をまたいでいたら読み込み直す。
+  // 読み込み直すのはロゴが見える上のほうにいて、入力中・検索中・小窓を開いていないときだけ（見ている一覧を飛ばさない＝上に戻ったときに替わる）。
+  function check() {
+    if (on() === was || document.hidden || window.scrollY > 200) return;
+    var a = document.activeElement;
+    if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (Array.prototype.some.call(document.querySelectorAll('input[type=search], input[type=text], input:not([type]), textarea'), function (e) { return e.value; })) return;
+    location.reload();
+  }
+  if (!forced) {
+    setInterval(check, 30000);
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+  }
+  if (!was && !forced) return;
   var DECO = {
     'logo_vertical.png':      ['500', 8.81, -16.93, 54.97, 59.34],
     'logo_horizontal.png':    ['500', -1.21, -32.36, 27.3, 108.06],
