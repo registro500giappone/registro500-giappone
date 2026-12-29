@@ -144,7 +144,7 @@ function updateFormGuest(form){
     own = document.createElement('p');
     own.id = 'formOwner';
     own.className = 'form-who';
-    own.textContent = 'Registro500／126に登録済みのオーナーはこちら';
+    own.textContent = 'Registro500/126に登録済みのオーナーはこちら';
     joinBtn.before(own);
   }
   let g = document.getElementById('formGuest');
