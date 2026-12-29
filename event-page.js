@@ -42,6 +42,23 @@ function rgJst(ts) {   // DBのタイムスタンプ → JSTの年月日時分�
            hh: j.getUTCHours(), mm: j.getUTCMinutes() };
 }
 function rgPad(n) { return (n < 10 ? '0' : '') + n; }
+// 文の途中で折り返す場所を言葉の切れ目に寄せる（「す。」だけの行を作らない）。
+// py/gen_event_pages.py の phrase_wbr と同じ決まり＝直すときは両方。⚠️古い iPhone で止まるので後読み (?<=) は使わない
+function rgPhrase(html) {
+  return html.replace(/<[^>]+>|[^<]+/g, function (t) {
+    if (t[0] === '<') return t;
+    return t.replace(/(?:・(?=祝）)|(?=♪))/g, function (m) { return m + '\u2060'; })   // 「祝）」「♪」だけの行を作らない
+      .replace(/([、。：！？])(?=[^、。：！？）」』\s])/g, '$1\u200B')
+      .replace(/([）」』])(?=[一-龠々ァ-ヶA-Za-z0-9])/g, '$1\u200B')
+      .replace(/([＋・])(?=[^）」』\s\u2060]{2})/g, function (m, a, i) { return i ? a + '\u200B' : a; })
+      .replace(/([^\s\u200B（「『])(?=[（「『])/g, '$1\u200B')
+      .replace(/([ぁ-んー])(?=[おご][一-龠])/g, '$1\u200B')
+      .replace(/([ぁ-ぉか-こさ-ん])(?=[一-龠々ァ-ヶA-Za-z0-9])(?!込)/g, '$1\u200B')
+      .replace(/\u200B+/g, '<wbr>');
+  });
+}
+// 欧文の正式名称＋（略称）の名前は、略称を次の行に置く
+function rgName(html) { return html.replace(/^([\x20-\x7E]+)(（[^（）]+）)$/, '$1<br>$2'); }
 async function refreshFromDb() {
   try {
     const { data: ev, error } = await supabaseClient.from('events')
@@ -64,12 +81,12 @@ async function refreshFromDb() {
     const badge = ev.target_car_type === '500' ? '<span class="badge b500">500</span>'
       : ev.target_car_type === '126' ? '<span class="badge b126">126</span>' : '';
     EVENT_NAME = ev.event_name || 'イベント';
-    document.getElementById('evName').innerHTML = rgEsc(EVENT_NAME) + badge;
+    document.getElementById('evName').innerHTML = rgName(rgEsc(EVENT_NAME)) + badge;
 
     let rows = '';
     [['開催場所', ev.location], ['費用', ev.fee]].forEach(function (kv) {
       if (kv[1]) rows += '<div class="row"><span class="lbl">' + rgEsc(kv[0]) + '</span><div class="val">'
-        + rgEsc(kv[1]).replace(/\n/g, '<br>') + '</div></div>';
+        + rgPhrase(rgEsc(kv[1]).replace(/区(?=[一-龠])/g, '区<wbr>').replace(/\n/g, '<br>')) + '</div></div>';
     });
     const loc = (ev.location || '').split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
     if (loc.length) rows += '<a class="btn btn-map" href="https://www.google.com/maps/search/?api=1&amp;query='
@@ -80,7 +97,7 @@ async function refreshFromDb() {
     if (ev.description) {
       desc = rgEsc(ev.description).replace(/\n/g, '<br>')
         .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener nofollow">$1</a>');
-      desc = '<div class="desc">' + desc + '</div>';
+      desc = '<div class="desc">' + rgPhrase(desc) + '</div>';
     }
     document.getElementById('evDesc').innerHTML = desc;
 

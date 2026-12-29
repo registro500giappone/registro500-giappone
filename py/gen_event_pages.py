@@ -243,6 +243,31 @@ def fmt_date(start, end) -> str:
     return out
 
 
+def phrase_wbr(s: str) -> str:
+    """折り返しを言葉の切れ目に寄せる（「す。」だけの行を作らない）。event-page.js の rgPhrase と同じ決まり＝直すときは両方。"""
+    z = "\u200b"
+
+    def text(m):
+        t = m.group(0)
+        if t[0] == "<":
+            return t
+        t = re.sub(r"・(?=祝）)|(?=♪)", lambda k: k.group(0) + "\u2060", t)   # 「祝）」「♪」だけの行を作らない
+        t = re.sub(r"([、。：！？])(?=[^、。：！？）」』\s])", r"\1" + z, t)
+        t = re.sub(r"([）」』])(?=[一-龠々ァ-ヶA-Za-z0-9])", r"\1" + z, t)
+        t = re.sub(r"([＋・])(?=[^）」』\s\u2060]{2})", lambda k: k.group(1) + (z if k.start() else ""), t)
+        t = re.sub(r"([^\s\u200b（「『])(?=[（「『])", r"\1" + z, t)
+        t = re.sub(r"([ぁ-んー])(?=[おご][一-龠])", r"\1" + z, t)
+        t = re.sub(r"([ぁ-ぉか-こさ-ん])(?=[一-龠々ァ-ヶA-Za-z0-9])(?!込)", r"\1" + z, t)
+        return re.sub(z + "+", "<wbr>", t)
+
+    return re.sub(r"<[^>]+>|[^<]+", text, s)
+
+
+def name_html(s: str) -> str:
+    """欧文の正式名称＋（略称）の名前は、略称を次の行に置く（event-page.js の rgName と同じ）。"""
+    return re.sub(r"^([\x20-\x7E]+)(（[^（）]+）)$", r"\1<br>\2", s)
+
+
 def render(ev, slug, start, end, noindex=False) -> str:
     e = lambda s: html.escape(str(s or ""), quote=True)
     url = f"{SITE_BASE}/event/{slug}/"
@@ -287,7 +312,7 @@ def render(ev, slug, start, end, noindex=False) -> str:
     rows = [("開催場所", ev.get("location")), ("費用", ev.get("fee"))]
     rows_html = "\n".join(
         f'      <div class="row"><span class="lbl">{e(k)}</span>'
-        f'<div class="val">{e(v).replace(chr(10), "<br>")}</div></div>'
+        f'<div class="val">{phrase_wbr(re.sub("区(?=[一-龠])", "区<wbr>", e(v)).replace(chr(10), "<br>"))}</div></div>'
         for k, v in rows if v
     )
     desc_html = ""
@@ -297,6 +322,7 @@ def render(ev, slug, start, end, noindex=False) -> str:
         # エスケープ済みなので & は &amp; になっているが、href の中では正しい書き方。
         desc_html = re.sub(r"(https?://[^\s<]+)",
                            r'<a href="\1" target="_blank" rel="noopener nofollow">\1</a>', desc_html)
+        desc_html = phrase_wbr(desc_html)
     # リンク先は主催者のサイトとは限らない。実データでは個人ブログ4件・SNS5件・
     # チケット販売・会場のページなどが混じっているので「主催者の」とは名乗らせない。
     # 代わりに飛び先のドメインを添えて、押す前にどこへ行くか分かるようにする。
@@ -363,7 +389,7 @@ def render(ev, slug, start, end, noindex=False) -> str:
       <div class="hero-cd" id="countdown" hidden></div>
     </div>
     <div class="body">
-      <h1 id="evName">{e(name)}{badge}</h1>
+      <h1 id="evName">{name_html(e(name))}{badge}</h1>
       <div id="evRows">
 {rows_html}
 {map_html}
