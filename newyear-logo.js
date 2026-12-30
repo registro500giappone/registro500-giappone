@@ -14,7 +14,8 @@
     if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
     if (document.querySelector('dialog[open]')) return;
     if (Array.prototype.some.call(document.querySelectorAll('input[type=search], input[type=text], input:not([type]), textarea'), function (e) { return e.value; })) return;
-    location.reload();
+    // ホーム画面のアプリでは location.reload() が効かない端末がある＝時刻を付けた新しい読み込みにする（更新ボタンと同じやり方）
+    var u = new URL(location.href); u.searchParams.set('_r', Date.now()); location.replace(u.href);
   }
   if (!forced) {
     setInterval(check, 30000);
