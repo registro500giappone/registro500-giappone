@@ -123,7 +123,7 @@
       const ids = [...new Set(parts.map(p => p.event_id).filter(Boolean))];
       const events = new Map();
       try {
-        const { data } = await supabaseClient.from('events').select('id, event_name').in('id', ids).neq('id', 'EVT_1798517819000');   // 一覧に出さないイベント（gen_event_pages.py の UNLISTED_EVENTS と同じ）
+        const { data } = await supabaseClient.from('events').select('id, event_name').in('id', ids);
         (data || []).forEach(ev => events.set(ev.id, ev));
       } catch (e) { /* 開催名が取れなければ参加行は出さない */ }
       const slugs = (slugsRes.status === 'fulfilled' && slugsRes.value) || {};

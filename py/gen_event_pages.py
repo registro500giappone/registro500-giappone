@@ -193,8 +193,8 @@ EVENT_VISUALS = {
         "alt": "昨年2月、GREEN NUTSに並んだチンクエチェント", "cap": "昨年2月の集まりの様子（GREEN NUTS）"},
 }
 # 個別ページは作るが、検索避けを入れて sitemap・確認用一覧に載せないイベント。
-# 一覧に出さないイベント（gen_event_pages.py の UNLISTED_EVENTS と同じ）
-UNLISTED_EVENTS = {"EVT_1798517819000"}
+# ここに足すときは、一覧・新着・メール側の問い合わせからも同じ ID を外す（例＝0d3889c3）
+UNLISTED_EVENTS = set()
 
 
 def build_jsonld(ev, start, end, url):

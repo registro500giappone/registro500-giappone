@@ -318,7 +318,7 @@ def main():
     events_raw = sb_select(
         "events", "id,event_name,event_date,owner_name,location,notification_sent,created_at",
         {"notification_sent": "eq.false", "created_at": f"gte.{window_start}",
-         "event_date": f"gte.{today_utc}", "id": "neq.EVT_1798517819000"},   # 一覧に出さないイベント（gen_event_pages.py の UNLISTED_EVENTS と同じ）
+         "event_date": f"gte.{today_utc}"},
         "order=created_at.asc")
     # 行き先はイベントの個別ページ（2026-10-29 ユーザー指示）。個別ページは gen_event_pages.py が6時間ごとに作る＝
     # まだ slug が無い登録直後のイベントだけ一覧へ
