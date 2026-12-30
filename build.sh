@@ -17,6 +17,9 @@ fi
 # sw.js のプレースホルダを実際のバージョン文字列に置換
 sed -i "s|__BUILD_VERSION__|${VERSION}|g" sw.js
 
+# 版の札（fab-nav.js がページの版と見比べ、変わっていたら読み直す・2026-12-30）
+echo "{\"build\":\"${VERSION}\"}" > version.json
+
 # 共通CSS/JS の参照にも同じバージョンを ?v= で付ける（2026-09-30 棚卸しで追加）。
 # sw.js は自サイトの CSS/JS を StaleWhileRevalidate で返すので、URL が変わらないと
 # デプロイ直後の初回表示が「新しいHTML＋古いCSS/JS」になる（旅手帳は手で ?v=<hash> を付けていた）。

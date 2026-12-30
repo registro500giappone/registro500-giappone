@@ -33,6 +33,66 @@
   if (window.__rgFabNav) return;   // 二重読み込み対策
   window.__rgFabNav = true;
 
+  // ---- 版が変わっていたら読み直す（2026-12-30・registro312 の pwa.js と同じ考え方） ----
+  // ホーム画面のアプリは裏に回っても閉じられず、開き直すと前の画面がそのまま出る＝改定が届かない。
+  // このファイルの ?v=（build.sh が付ける版）と /version.json を、画面に戻ったときに見比べる。
+  // 手元や ?v= の無いページでは何もしない。
+  (function () {
+    var u0 = new URL(location.href);
+    if (u0.searchParams.has('_r')) {   // 読み直しの目印は URL に残さない
+      u0.searchParams.delete('_r');
+      history.replaceState(history.state, '', u0.pathname + u0.search + u0.hash);
+    }
+    try {   // 読み直す前に見ていた位置へ戻す
+      var y0 = JSON.parse(sessionStorage.getItem('rg-build-y') || 'null');
+      sessionStorage.removeItem('rg-build-y');
+      if (y0 && y0.p === location.pathname && y0.y > 0) {
+        var n = 0, t = setInterval(function () {
+          if (document.documentElement.scrollHeight >= y0.y + innerHeight || ++n > 20) { clearInterval(t); if (scrollY < 10) scrollTo(0, y0.y); }
+        }, 150);
+      }
+    } catch (e) {}
+
+    var self = document.currentScript, m = self && /[?&]v=([^&]+)/.exec(self.src), BUILD = m && m[1];
+    // 編集・記録のページは対象外（書きかけや選んだ写真が消えるため）
+    if (!BUILD || /\/(edit|[a-z]+-edit|my-[a-z]+)(\.html)?$/.test(location.pathname)) return;
+
+    var isTop = /^\/(126\/)?(index\.html)?$/.test(location.pathname);
+    var dirty = false, checkedAt = 0;
+    var touch = function () { dirty = true; };
+    document.addEventListener('input', touch, true);
+    document.addEventListener('change', touch, true);
+    // トップ以外は、ボタンや図を操作していたらその状態を残す
+    if (!isTop) document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('button,label,summary,canvas,video,[role=button],[onclick]') && !e.target.closest('.rg-fab')) touch();
+    }, true);
+    function busy() {
+      var a = document.activeElement, login = document.getElementById('loginModal');
+      return dirty || !!document.querySelector('dialog[open]') || !!document.fullscreenElement ||
+        (a && a.tagName === 'IFRAME') ||   // 動画の再生中
+        (login && getComputedStyle(login).display !== 'none');   // 確認コードをメールで見ている間
+    }
+    function check() {
+      if (document.visibilityState !== 'visible' || Date.now() - checkedAt < 15000 || busy()) return;
+      checkedAt = Date.now();
+      fetch('/version.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+        var v = j && j.build;
+        if (!v || v === BUILD || busy()) return;
+        // 読み直してもまだ古いとき（配信の切り替わり途中・圏外で保存分が出た）に繰り返さない＝同じ版へは5分あける
+        var last = JSON.parse(sessionStorage.getItem('rg-build-reload') || 'null');
+        if (last && last.v === v && Date.now() - last.t < 300000) return;
+        sessionStorage.setItem('rg-build-reload', JSON.stringify({ v: v, t: Date.now() }));
+        sessionStorage.setItem('rg-build-y', JSON.stringify({ p: location.pathname, y: Math.round(scrollY) }));
+        // iPhone のホーム画面のアプリでは location.reload() が効かない端末がある＝新しい読み込みにする
+        var u = new URL(location.href); u.searchParams.set('_r', Date.now()); location.replace(u.href);
+      }).catch(function () {});
+    }
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) check(); });
+    // 裏で止められたあとの起動では、端末に残った古い HTML が出ることがある＝アプリでは開いた直後にも確かめる
+    if ((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true) check();
+  })();
+
   var body = document.body;
   if (!body || body.dataset.fab === 'off') return;
 

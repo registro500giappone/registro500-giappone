@@ -117,6 +117,9 @@ self.addEventListener('fetch', (event) => {
   // sw.js 自体のリクエストはブラウザに任せる
   if (url.pathname === '/sw.js') return;
 
+  // 版の札（fab-nav.js が見比べる）は保存分を返さない
+  if (url.pathname === '/version.json') return;
+
   // config.js は NetworkFirst（API_URL等の設定変更を即時反映）
   if (url.pathname === '/config.js') {
     event.respondWith(networkFirst(req, CONFIG_CACHE, NETWORK_TIMEOUT_MS, 2));
