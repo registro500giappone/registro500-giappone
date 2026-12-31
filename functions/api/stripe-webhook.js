@@ -97,7 +97,10 @@ function describeOwner(o) {
   return "— 登録なし（サイトのアカウントも無いメールアドレス）";
 }
 
-function thanksDraft(o, kind, stripeName, siteName) {
+const LEGEND_YEN = 10000;  // support ページの「伝説のパトロンになる」の金額
+
+function thanksDraft(o, kind, stripeName, siteName, amount) {
+  const legend = kind === "once" && amount === LEGEND_YEN;
   const owner = o.cars?.[0];
   const to = owner ? `${owner.handle_name || stripeName}さま` : `〔${stripeName || "お名前"}〕さま`;
   const line = kind === "monthly"
@@ -109,18 +112,31 @@ function thanksDraft(o, kind, stripeName, siteName) {
   const nameAsk = owner
     ? `載せてもよいかどうか、また載せる場合の表記（ハンドルネーム「${owner.handle_name}」のままでよいか）を`
     : "載せてもよいかどうかと、載せる場合のお名前の表記を、";
+  const handle = owner?.handle_name || "";
+  // 「伝説のパトロン」は金額のわかるコース名なので、載せる前に必ず本人に確かめる
+  const pageAsk = legend
+    ? `${handle ? `${handle}さんを` : ""}「伝説のパトロン」としてご紹介してもよろしいでしょうか。
+¥10,000 のコース名なので、金額がわかる形になります。そのため、先にお気持ちを伺えればと思いました。
+
+1. 「伝説のパトロン」として${handle ? `「${handle}」の` : "お"}名前を載せる
+2. ${handle ? `「${handle}」の` : "お"}名前だけを載せる
+3. 載せない
+
+このメールへの返信で、番号を教えてください。${handle ? "別のお名前での掲載もできます。" : "載せる場合は、お名前の表記もお知らせください。"}
+載せなくても、もちろん大丈夫です。`
+    : `もしよろしければ、${nameAsk}
+このメールへの返信で教えてください。載せなくても、もちろん大丈夫です。`;
   return `件名：応援ありがとうございます【${siteName}】
 
 ${to}
 
 ${siteName} 管理人です。
-このたびはサイトを応援してくださり、本当にありがとうございます。
+このたびは${legend ? "「伝説のパトロン」になってくださり" : "サイトを応援してくださり"}、本当にありがとうございます。
 ${ownerLine}
 ${line}
 
 応援のページ（/support）には、ご希望の方だけお名前を載せています（金額は載せません）。
-もしよろしければ、${nameAsk}
-このメールへの返信で教えてください。載せなくても、もちろん大丈夫です。
+${pageAsk}
 
 引き続きよろしくお願いいたします。
 
@@ -228,7 +244,7 @@ Stripe　: ${link}
       body += `
 ──── お礼メールの下書き（${email || "宛先不明"} へ）────
 
-${thanksDraft(owner, kind, name, mailSite)}
+${thanksDraft(owner, kind, name, mailSite, amount)}
 `;
     }
     await sendAdmin(env, subject, body);
