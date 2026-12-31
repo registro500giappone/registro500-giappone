@@ -104,7 +104,7 @@ function thanksDraft(o, kind, stripeName, siteName) {
     ? "毎月の応援、本当に心強いです。"
     : "いただいた応援は、サーバー代と次の機能づくりに大切に使わせていただきます。";
   const ownerLine = owner
-    ? `\n${owner.document_id} の ${owner.model_display_c || "愛車"}で登録してくださっているオーナーさんからの応援と知って、\nいっそううれしく思いました。`
+    ? `\n${owner.model_display_c ? `${owner.model_display_c} にお乗りの` : ""}${owner.handle_name || stripeName || "オーナー"}さんからの応援、とても励みになります。`
     : "";
   const nameAsk = owner
     ? `載せてもよいかどうか、また載せる場合の表記（ハンドルネーム「${owner.handle_name}」のままでよいか）を`
