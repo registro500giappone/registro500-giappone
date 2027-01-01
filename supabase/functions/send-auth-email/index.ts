@@ -99,7 +99,7 @@ function buildHtml(lead: string, sub: string, token: string, notice: string): st
     `<p style="margin:0 0 6px;font-size:15px;line-height:1.8;color:${C.text};">${lead}</p>` +
     `<p style="margin:0 0 18px;font-size:13px;line-height:1.8;color:${C.sub};">${sub}</p>` +
     `<p style="margin:0 0 8px;padding:16px 0;background:${C.bg};border-radius:8px;text-align:center;font-size:32px;font-weight:bold;letter-spacing:8px;color:${C.accent};font-family:Menlo,Consolas,monospace;">${token}</p>` +
-    `<p style="margin:0;font-size:12px;color:${C.sub};text-align:center;">このコードは一定時間（およそ1時間）のみ有効です。</p>` +
+    `<p style="margin:0;font-size:12px;color:${C.sub};text-align:center;">このコードは10分間のみ有効です。</p>` +
     `<p style="margin:20px 0 0;padding-top:14px;border-top:1px solid ${C.border};font-size:11px;line-height:1.8;color:${C.sub};">${notice}</p>` +
     `</td></tr>` +
     `<tr><td style="padding:18px 8px 8px;font-size:12px;line-height:1.7;color:${C.sub};text-align:center;">${BRAND_HEADER}<br>${SITE_URL}</td></tr>` +
@@ -108,7 +108,7 @@ function buildHtml(lead: string, sub: string, token: string, notice: string): st
 }
 
 function buildText(lead: string, sub: string, token: string, notice: string): string {
-  return [BRAND_HEADER, "", lead, sub, "", `確認コード: ${token}`, "", "このコードは一定時間（およそ1時間）のみ有効です。", "", notice, "", `${BRAND_HEADER}　${SITE_URL}`].join(
+  return [BRAND_HEADER, "", lead, sub, "", `確認コード: ${token}`, "", "このコードは10分間のみ有効です。", "", notice, "", `${BRAND_HEADER}　${SITE_URL}`].join(
     "\n"
   );
 }
