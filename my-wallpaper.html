@@ -399,7 +399,7 @@ h1{font-size:20px;margin:0 0 4px;color:var(--deep);letter-spacing:.04em}
   };
   $('lgResend').onclick = function () {
     supa().then(function (c) { return c.auth.signInWithOtp({ email: otpMail }); })
-      .then(function (r) { $('lgErr2').textContent = r.error ? (r.error.status === 429 ? '再送は1分ほど間をあけてからお試しください。直前に届いたコードはそのまま使えます。' : '再送に失敗しました。') : 'コードを送り直しました。'; });
+      .then(function (r) { if (!r.error) $('lgCode').value = ''; $('lgErr2').textContent = r.error ? (r.error.status === 429 ? '再送は1分ほど間をあけてからお試しください。直前に届いたコードはそのまま使えます。' : '再送に失敗しました。') : '新しい確認コードを送りました。前のメールのコードは使えなくなりました。いま届くメールのコードを入力してください。'; });
   };
   $('lgVerify').onclick = function () {
     var code = ($('lgCode').value || '').trim();

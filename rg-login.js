@@ -150,7 +150,8 @@
       if (!otpEmail) return;
       var res = await sb.auth.signInWithOtp({ email: otpEmail });
       var error = res.error;
-      showError(error ? (error.status === 429 ? '再送は1分ほど間をあけてからお試しください。直前に届いたコードはそのまま使えます。' : '再送に失敗しました：' + error.message) : '確認コードを再送しました。', !error);
+      if (!error) q('code').value = '';   // 再送すると前のコードは無効になる＝入れかけの古いコードを残さない
+      showError(error ? (error.status === 429 ? '再送は1分ほど間をあけてからお試しください。直前に届いたコードはそのまま使えます。' : '再送に失敗しました：' + error.message) : '新しい確認コードを送りました。前のメールのコードは使えなくなりました。いま届くメールのコードを入力してください。', !error);
     });
 
     var loadSaved = function () {

@@ -193,7 +193,8 @@ export function mountPost({ carType, snap }){
   };
   $('postResend').onclick = async () => {
     try{ const { error } = await (await sb()).auth.signInWithOtp({ email: otpMail });
-      $('postErr2').textContent = error ? (error.status === 429 ? '再送は1分ほど間をあけてからお試しください。直前に届いたコードはそのまま使えます。' : '再送に失敗しました。') : 'コードを送り直しました。'; }
+      if(!error) $('postCode').value = '';
+      $('postErr2').textContent = error ? (error.status === 429 ? '再送は1分ほど間をあけてからお試しください。直前に届いたコードはそのまま使えます。' : '再送に失敗しました。') : '新しい確認コードを送りました。前のメールのコードは使えなくなりました。いま届くメールのコードを入力してください。'; }
     catch(e){ $('postErr2').textContent = '通信に失敗しました。'; }
   };
   $('postVerify').onclick = async () => {

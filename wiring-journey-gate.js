@@ -184,7 +184,7 @@
     $('jOtpResend').onclick = function () {
       if (!otpEmail) return;
       supa().then(function (c) { return c.auth.signInWithOtp({ email: otpEmail }); })
-        .then(function (r) { err(r.error ? (r.error.status === 429 ? '再送は1分ほど間をあけてからお試しください。直前に届いたコードはそのまま使えます。' : '再送に失敗しました：' + r.error.message) : ''); });
+        .then(function (r) { if (!r.error) $('jOtpCode').value = ''; err(r.error ? (r.error.status === 429 ? '再送は1分ほど間をあけてからお試しください。直前に届いたコードはそのまま使えます。' : '再送に失敗しました：' + r.error.message) : '新しい確認コードを送りました。前のメールのコードは使えなくなりました。いま届くメールのコードを入力してください。'); });
     };
     return m;
   }

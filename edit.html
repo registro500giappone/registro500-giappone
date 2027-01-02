@@ -1778,7 +1778,8 @@
         if (resendBtn) resendBtn.onclick = async () => {
           if (!changeEmail) return;
           const { error } = await supabaseClient.auth.updateUser({ email: changeEmail });
-          showMsg(error ? ('再送に失敗しました：' + error.message) : '確認コードを再送しました。', !error);
+          if (!error) document.getElementById('emailChangeCodeInput').value = '';
+          showMsg(error ? ('再送に失敗しました：' + error.message) : '新しい確認コードを送りました。前のメールのコードは使えなくなりました。いま届くメールのコードを入力してください。', !error);
         };
       })();
     })();
